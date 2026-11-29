@@ -990,11 +990,11 @@ export default function ConfiguracoesPage() {
                     </div>
 
                     <div className="p-4 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Armazenamento</p>
+                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Armazenamento do Plano</p>
                       <p className="text-xl font-extrabold text-[var(--text-primary)] mt-1">
-                        {subscriptionData.armazenamentoUsadoMb} <span className="text-xs text-[var(--text-secondary)] font-normal">MB</span>
+                        {subscriptionData.planoId === 'premium' || subscriptionData.planoId === 'enterprise' ? '50 GB' : '5 GB'}
                       </p>
-                      <p className="text-xs text-[var(--text-secondary)] mt-1">Imagens e prontuários</p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">Limite incluído no plano</p>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">

@@ -107,7 +107,8 @@ export const PLANOS_SAAS_CATALOG: Record<PaidPlanId, PaidPlanConfig> = {
       resumoCurto: 'Até 3 profissionais · Pacientes ilimitados · 5 GB',
     },
     recursos: [
-      'Agendamento inteligente e confirmações de consulta',
+      'Agenda diária e semanal',
+      'Lembretes por WhatsApp com um clique',
       'Prontuários com validação de CPF',
       'Controle financeiro de receitas e despesas',
       'Catálogo de procedimentos e Termo LGPD padrão',

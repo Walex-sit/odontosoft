@@ -26,7 +26,6 @@ const PRIMARY_ROUTES = [
   '/financeiro',
   '/prontuarios',
   '/estoque',
-  '/planos-tratamento',
   '/configuracoes',
   '/minha-conta',
 ]

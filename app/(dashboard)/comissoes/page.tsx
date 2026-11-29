@@ -37,7 +37,6 @@ export default function ComissoesPage() {
   const [selectedDentista, setSelectedDentista] = useState<string>('todos')
   const [filtroStatus, setFiltroStatus] = useState<'todos' | 'pendente' | 'pago'>('todos')
   const [busca, setBusca] = useState('')
-  const [quitarModal, setQuitarModal] = useState<{ dentistaId: string; procIds: string[] } | null>(null)
   const [isCommissionModalOpen, setIsCommissionModalOpen] = useState(false)
   const [reloadTrigger, setReloadTrigger] = useState(0)
 
@@ -153,22 +152,6 @@ export default function ComissoesPage() {
   const totalPendente = allProcs.filter(p => p.status === 'pendente').reduce((acc, p) => acc + calcComissao(p.valor, p.taxaComissao), 0)
   const totalPago = allProcs.filter(p => p.status === 'pago').reduce((acc, p) => acc + calcComissao(p.valor, p.taxaComissao), 0)
 
-  const quitarPendentes = (dentistaId: string) => {
-    const procsPendentes = allProcs.filter(p => p.dentistaId === dentistaId && p.status === 'pendente').map(p => p.id)
-    if (procsPendentes.length === 0) { toast.info('Nenhuma comissão pendente para este dentista.'); return }
-    setQuitarModal({ dentistaId, procIds: procsPendentes })
-  }
-
-  const confirmarQuitacao = () => {
-    if (!quitarModal) return
-    setDentistas(prev => prev.map(d => {
-      if (d.id !== quitarModal.dentistaId) return d
-      return { ...d, procedimentos: d.procedimentos.map(p => quitarModal.procIds.includes(p.id) ? { ...p, status: 'pago' as const } : p) }
-    }))
-    toast.success('Comissões quitadas e repasse registrado!')
-    setQuitarModal(null)
-  }
-
   return (
     <div className="flex flex-col h-full bg-[var(--bg-base)] dark:bg-[var(--bg-base)] overflow-y-auto">
       <header className="p-8 bg-[var(--bg-surface)] border-b border-[var(--border)]  shadow-sm shrink-0">
@@ -251,9 +234,6 @@ export default function ComissoesPage() {
                       <p className="text-xs text-[var(--text-muted)] font-semibold">A repassar</p>
                       <p className="text-xl font-extrabold text-amber-600">R$ {pendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                     </div>
-                    <button onClick={() => quitarPendentes(d.id)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors">
-                      Quitar Tudo
-                    </button>
                   </div>
                 </div>
               )
@@ -316,23 +296,6 @@ export default function ComissoesPage() {
           </div>
         </div>
       </main>
-
-      {/* Modal Quitar */}
-      {quitarModal && (
-        <div className="fixed inset-0 bg-[var(--bg-surface)] flex items-center justify-center z-50 p-4">
-          <div className="bg-[var(--bg-surface)] rounded-3xl shadow-md w-full max-w-sm p-8 text-center">
-            <div className="text-4xl mb-4">💸</div>
-            <h3 className="text-lg font-bold text-[var(--text-primary)] mb-2">Confirmar Quitação</h3>
-            <p className="text-sm text-[var(--text-muted)] mb-6">
-              Marcar <strong>{quitarModal.procIds.length}</strong> comissão(ões) como pagas para <strong>{dentistas.find(d => d.id === quitarModal.dentistaId)?.nome}</strong>?
-            </p>
-            <div className="flex gap-3">
-              <button onClick={() => setQuitarModal(null)} className="flex-1 py-3 bg-[var(--bg-base)] text-[var(--text-secondary)] rounded-xl font-bold text-sm hover:bg-[var(--border)] transition-colors">Cancelar</button>
-              <button onClick={confirmarQuitacao} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm transition-colors">Confirmar</button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal Configurar Comissão */}
       <CommissionModal

@@ -20,10 +20,8 @@ import {
   Calculator,
   FileBadge,
   FileText,
-  ClipboardList,
   ClipboardPlus,
   Percent,
-  Clock,
   ArrowLeft,
   Building2,
   Sun,
@@ -54,13 +52,10 @@ const ROLES_WITH_TOOLS: UserRole[] = ['admin', 'admin_clinica', 'dentista', 'rec
 /** Perfis que enxergam Receituário e Atestado (atos estritamente médicos) */
 const ROLES_MEDICAL_DOCS: UserRole[] = ['admin', 'admin_clinica', 'dentista']
 
-/** Perfis que enxergam Planos de Tratamento */
-const ROLES_TREATMENT_PLANS: UserRole[] = ['super_admin', 'admin', 'admin_clinica', 'dentista', 'recepcao']
-
 /** Perfis que enxergam Prontuários Eletrónicos */
 const ROLES_PRONTUARIOS: UserRole[] = ['super_admin', 'admin', 'admin_clinica', 'dentista']
 
-/** Perfis que enxergam Módulos Financeiros Avançados (Comissões e Régua de Cobrança) */
+/** Perfis que enxergam Módulos Financeiros Avançados (Comissões) */
 const ROLES_FINANCIAL_MODULES: UserRole[] = ['super_admin', 'admin', 'admin_clinica', 'financeiro']
 
 /** Mapeamento de tipos de notificações permitidas por cargo (RBAC) */
@@ -358,9 +353,8 @@ export default function Topbar() {
   const isSuper              = profile?.role === 'super_admin'
   const canSeeTools          = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_WITH_TOOLS)
   const canSeeMedicalDocs    = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_MEDICAL_DOCS)
-  const canSeeTreatmentPlans = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_TREATMENT_PLANS)
   const canSeeProntuarios    = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_PRONTUARIOS)
-  const canSeeClinicalGroup  = canSeeTreatmentPlans || canSeeProntuarios
+  const canSeeClinicalGroup  = canSeeProntuarios
   const canSeeFinancialGroup = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_FINANCIAL_MODULES)
   const isAdmin              = (isSuper && isSuperAdminContext) || hasPermission(role, ['admin', 'admin_clinica'])
 
@@ -556,7 +550,7 @@ export default function Topbar() {
                 </div>
 
                 {/* ── GRUPO 2: MÓDULOS CLÍNICOS & GESTÃO ── */}
-                {canSeeClinicalGroup && (
+                {canSeeProntuarios && (
                   <div className="py-1 px-1.5 space-y-0.5">
                     <div className="px-3 pt-2 pb-1">
                       <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
@@ -564,39 +558,20 @@ export default function Topbar() {
                       </p>
                     </div>
 
-                    {canSeeTreatmentPlans && (
-                      <Link
-                        href="/planos-tratamento"
-                        prefetch={true}
-                        onClick={() => setIsToolsOpen(false)}
-                        className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
-                      >
-                        <div className="p-2 rounded-xl bg-[var(--bg-base)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors shrink-0">
-                          <ClipboardList className="h-4 w-4" />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-[var(--text-primary)]">Planos de Tratamento</span>
-                          <span className="text-xs text-[var(--text-secondary)] font-normal">Orçamentos e fases de tratamento</span>
-                        </div>
-                      </Link>
-                    )}
-
-                    {canSeeProntuarios && (
-                      <Link
-                        href="/prontuarios"
-                        prefetch={true}
-                        onClick={() => setIsToolsOpen(false)}
-                        className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
-                      >
-                        <div className="p-2 rounded-xl bg-[var(--bg-base)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors shrink-0">
-                          <ClipboardPlus className="h-4 w-4" />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-[var(--text-primary)]">Prontuário Eletrônico</span>
-                          <span className="text-xs text-[var(--text-secondary)] font-normal">Histórico clínico e evoluções</span>
-                        </div>
-                      </Link>
-                    )}
+                    <Link
+                      href="/prontuarios"
+                      prefetch={true}
+                      onClick={() => setIsToolsOpen(false)}
+                      className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
+                    >
+                      <div className="p-2 rounded-xl bg-[var(--bg-base)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors shrink-0">
+                        <ClipboardPlus className="h-4 w-4" />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-[var(--text-primary)]">Prontuário Eletrônico</span>
+                        <span className="text-xs text-[var(--text-secondary)] font-normal">Histórico clínico e evoluções</span>
+                      </div>
+                    </Link>
                   </div>
                 )}
 
@@ -621,21 +596,6 @@ export default function Topbar() {
                       <div className="flex flex-col">
                         <span className="font-semibold text-[var(--text-primary)]">Controle de Comissões</span>
                         <span className="text-xs text-[var(--text-muted)] font-normal">Repasses e produção dos dentistas</span>
-                      </div>
-                    </Link>
-
-                    <Link
-                      href="/regua-cobranca"
-                      prefetch={true}
-                      onClick={() => setIsToolsOpen(false)}
-                      className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]  hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
-                    >
-                      <div className="p-2 rounded-xl bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] group-hover:bg-rose-50 dark:group-hover:bg-rose-950/50 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors shrink-0">
-                        <Clock className="h-4 w-4" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-[var(--text-primary)]">Régua de Cobrança</span>
-                        <span className="text-xs text-[var(--text-muted)] font-normal">Automação de lembretes e cobrança</span>
                       </div>
                     </Link>
                   </div>

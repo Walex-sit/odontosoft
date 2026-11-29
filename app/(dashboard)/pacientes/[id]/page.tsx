@@ -383,14 +383,14 @@ export default function DetalhePaciente() {
   // ── Tabs ──────────────────────────────────────────────────────────────────
 
   const tabs = [
-    { id: 'informacoes',  name: 'Informações',       icon: Info },
-    { id: 'privacidade',  name: 'Privacidade & LGPD', icon: ShieldCheck },
-    { id: 'historico',    name: 'Consultas',          icon: Calendar },
-    { id: 'proximo',      name: 'Tratamentos',        icon: DollarSign },
-    { id: 'financeiro',   name: 'Financeiro',         icon: CreditCard },
-    { id: 'prontuario',   name: 'Prontuário',         icon: FileText },
-    { id: 'odontograma',  name: 'Odontograma',        icon: Scan },
-    { id: 'anamnese',     name: 'Anamnese',           icon: HeartPulse },
+    { id: 'informacoes', name: 'Informações', icon: Info },
+    { id: 'privacidade', name: 'Privacidade & LGPD', icon: ShieldCheck },
+    { id: 'historico', name: 'Consultas', icon: Calendar },
+    { id: 'proximo', name: 'Tratamentos', icon: DollarSign },
+    { id: 'financeiro', name: 'Financeiro', icon: CreditCard },
+    { id: 'prontuario', name: 'Prontuário', icon: FileText },
+    { id: 'odontograma', name: 'Odontograma', icon: Scan },
+    { id: 'anamnese', name: 'Anamnese', icon: HeartPulse },
   ]
 
   const isLgpdAtivo = consentimentoAtivo?.status === 'ativo'
@@ -486,392 +486,387 @@ export default function DetalhePaciente() {
             </nav>
           </div>
 
-        <div className="p-6">
-          {activeTab === 'informacoes' && (
-            <div className="space-y-6">
-              <h3 className="text-base font-bold text-[var(--text-primary)] border-b border-[var(--border)]  pb-2">
-                Dados Pessoais
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <InfoField label="Nome Completo" value={paciente.nome} />
-                <InfoField label="Data de Cadastro" value={new Date(paciente.created_at).toLocaleDateString('pt-BR')} />
-                <InfoField label="Telefone" value={formatarTelefone(paciente.telefone)} />
-                <InfoField label="Email" value={paciente.email} />
-                <InfoField label="CPF" value={paciente.cpf_mascarado || '—'} />
+          <div className="p-6">
+            {activeTab === 'informacoes' && (
+              <div className="space-y-6">
+                <h3 className="text-base font-bold text-[var(--text-primary)] border-b border-[var(--border)]  pb-2">
+                  Dados Pessoais
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <InfoField label="Nome Completo" value={paciente.nome} />
+                  <InfoField label="Data de Cadastro" value={new Date(paciente.created_at).toLocaleDateString('pt-BR')} />
+                  <InfoField label="Telefone" value={formatarTelefone(paciente.telefone)} />
+                  <InfoField label="Email" value={paciente.email} />
+                  <InfoField label="CPF" value={paciente.cpf_mascarado || '—'} />
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {activeTab === 'privacidade' && (
-            <div className="space-y-6">
-              {/* Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border)]/70  pb-4">
-                <div>
-                  <h3 className="text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
-                    <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                    Gestão de Privacidade & Conformidade LGPD
-                  </h3>
-                  <p className="text-xs text-[var(--text-muted)] mt-1 font-medium">
-                    Registro de consentimentos vinculados a este paciente, em conformidade com a LGPD.
-                  </p>
+            {activeTab === 'privacidade' && (
+              <div className="space-y-6">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border)]/70  pb-4">
+                  <div>
+                    <h3 className="text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
+                      <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                      Gestão de Privacidade & Conformidade LGPD
+                    </h3>
+                    <p className="text-xs text-[var(--text-muted)] mt-1 font-medium">
+                      Registro de consentimentos vinculados a este paciente, em conformidade com a LGPD.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setModalLgpdOpen(true)}
+                    className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-2xl text-xs font-bold shadow-sm transition-all active:scale-95 shrink-0"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    {isLgpdAtivo ? 'Atualizar Consentimento' : 'Registrar Consentimento'}
+                  </button>
                 </div>
-                <button
-                  onClick={() => setModalLgpdOpen(true)}
-                  className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-2xl text-xs font-bold shadow-sm transition-all active:scale-95 shrink-0"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  {isLgpdAtivo ? 'Atualizar Consentimento' : 'Registrar Consentimento'}
-                </button>
-              </div>
 
-              {/* Status global */}
-              {loadingConsentimentos ? (
-                <div className="space-y-2">
-                  {[1, 2].map(i => (
-                    <div key={i} className="h-16 rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] animate-pulse" />
-                  ))}
-                </div>
-              ) : consentimentos.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)]">
-                  <ShieldCheck className="h-10 w-10 text-[var(--border-medium)] mb-3" />
-                  <p className="text-sm font-bold text-[var(--text-secondary)]">Nenhum consentimento registado</p>
-                  <p className="text-xs text-[var(--text-muted)] mt-1 max-w-xs">
-                    Registe o aceite LGPD deste paciente para garantir a conformidade legal.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {consentimentos.map((c, idx) => {
-                    const isAtivo = c.status === 'ativo'
-                    const isRevogado = c.status === 'revogado'
-                    return (
-                      <div
-                        key={idx}
-                        className={`p-5 rounded-2xl border shadow-[0_1px_6px_-2px_rgba(15,23,42,0.04)] ${
-                          isAtivo
+                {/* Status global */}
+                {loadingConsentimentos ? (
+                  <div className="space-y-2">
+                    {[1, 2].map(i => (
+                      <div key={i} className="h-16 rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] animate-pulse" />
+                    ))}
+                  </div>
+                ) : consentimentos.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-center bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)]">
+                    <ShieldCheck className="h-10 w-10 text-[var(--border-medium)] mb-3" />
+                    <p className="text-sm font-bold text-[var(--text-secondary)]">Nenhum consentimento registado</p>
+                    <p className="text-xs text-[var(--text-muted)] mt-1 max-w-xs">
+                      Registe o aceite LGPD deste paciente para garantir a conformidade legal.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {consentimentos.map((c, idx) => {
+                      const isAtivo = c.status === 'ativo'
+                      const isRevogado = c.status === 'revogado'
+                      return (
+                        <div
+                          key={idx}
+                          className={`p-5 rounded-2xl border shadow-[0_1px_6px_-2px_rgba(15,23,42,0.04)] ${isAtivo
                             ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200/70 dark:border-emerald-800/50'
                             : isRevogado
                               ? 'bg-rose-50/60 dark:bg-rose-950/30 border-rose-200/70 dark:border-rose-800/50'
                               : 'bg-[var(--bg-surface)] border-[var(--border)]/70 '
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-4 flex-wrap">
-                          <div className="flex items-center gap-2">
-                            {isAtivo ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            ) : isRevogado ? (
-                              <XCircle className="h-4 w-4 text-rose-500 dark:text-rose-400 shrink-0" />
-                            ) : (
-                              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
-                            )}
-                            <span className={`text-xs font-extrabold uppercase tracking-wider ${
-                              isAtivo ? 'text-emerald-700 dark:text-emerald-400'
+                            }`}
+                        >
+                          <div className="flex items-start justify-between gap-4 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              {isAtivo ? (
+                                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              ) : isRevogado ? (
+                                <XCircle className="h-4 w-4 text-rose-500 dark:text-rose-400 shrink-0" />
+                              ) : (
+                                <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
+                              )}
+                              <span className={`text-xs font-extrabold uppercase tracking-wider ${isAtivo ? 'text-emerald-700 dark:text-emerald-400'
                                 : isRevogado ? 'text-rose-700 dark:text-rose-400'
                                   : 'text-amber-700 dark:text-amber-400'
-                            }`}>
-                              {isAtivo ? 'Ativo' : isRevogado ? 'Revogado' : c.status}
-                            </span>
-                            {c.versao_termo && (
-                              <span className="text-xs font-mono text-[var(--text-muted)]">v{c.versao_termo}</span>
+                                }`}>
+                                {isAtivo ? 'Ativo' : isRevogado ? 'Revogado' : c.status}
+                              </span>
+                              {c.versao_termo && (
+                                <span className="text-xs font-mono text-[var(--text-muted)]">v{c.versao_termo}</span>
+                              )}
+                            </div>
+                            {c.registrado_em && (
+                              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                                {new Date(c.registrado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                              </span>
                             )}
                           </div>
-                          {c.registrado_em && (
-                            <span className="text-xs font-semibold text-[var(--text-muted)]">
-                              {new Date(c.registrado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                            </span>
-                          )}
-                        </div>
-                        {c.meio && (
-                          <p className="text-xs text-[var(--text-secondary)] dark:text-[var(--text-muted)] mt-2 font-medium">
-                            Meio: <span className="font-semibold">{formatarMeio(c.meio)}</span>
-                          </p>
-                        )}
-                        {isAtivo && (
-                          <button
-                            onClick={() => handleRevogarConsentimento(c.consentimento_id ?? '')}
-                            disabled={revogandoLgpd}
-                            className="mt-3 text-xs font-bold text-rose-500 hover:text-rose-600 flex items-center gap-1.5 transition-colors disabled:opacity-50"
-                          >
-                            {revogandoLgpd ? <RefreshCw className="h-3 w-3 animate-spin" /> : <XCircle className="h-3 w-3" />}
-                            Revogar este consentimento
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-
-              {/* Finalidades autorizadas */}
-              {isLgpdAtivo && consentimentoAtivo && (
-                <div className="mt-2">
-                  <p className="text-xs font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Finalidades autorizadas</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {Object.entries(FINALIDADES_META).map(([key, meta]) => {
-                      const Icon = meta.icon
-                      const autorizado = (consentimentoAtivo as any)?.finalidades?.[key] ?? false
-                      return (
-                        <div
-                          key={key}
-                          className={`flex items-start gap-3 p-3.5 rounded-2xl border text-xs ${
-                            autorizado
-                              ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-800/40'
-                              : 'bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] border-[var(--border)] opacity-60'
-                          }`}
-                        >
-                          <Icon className={`h-4 w-4 shrink-0 mt-0.5 ${autorizado ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--text-muted)]'}`} />
-                          <div>
-                            <p className={`font-extrabold ${autorizado ? 'text-emerald-800 dark:text-emerald-300' : 'text-[var(--text-muted)]'}`}>
-                              {meta.label}
+                          {c.meio && (
+                            <p className="text-xs text-[var(--text-secondary)] dark:text-[var(--text-muted)] mt-2 font-medium">
+                              Meio: <span className="font-semibold">{formatarMeio(c.meio)}</span>
                             </p>
-                            <p className="text-[var(--text-muted)] dark:text-[var(--text-muted)] mt-0.5 leading-snug">{meta.descricao}</p>
-                          </div>
-                          {autorizado ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 ml-auto mt-0.5" />
-                          ) : (
-                            <XCircle className="h-4 w-4 text-[var(--border-medium)] shrink-0 ml-auto mt-0.5" />
+                          )}
+                          {isAtivo && (
+                            <button
+                              onClick={() => handleRevogarConsentimento(c.consentimento_id ?? '')}
+                              disabled={revogandoLgpd}
+                              className="mt-3 text-xs font-bold text-rose-500 hover:text-rose-600 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                            >
+                              {revogandoLgpd ? <RefreshCw className="h-3 w-3 animate-spin" /> : <XCircle className="h-3 w-3" />}
+                              Revogar este consentimento
+                            </button>
                           )}
                         </div>
                       )
                     })}
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
 
-          {activeTab === 'historico' && (
-            <div className="text-center py-12">
-              <Calendar className="h-5 w-5 mx-auto mb-3 text-[var(--text-muted)]" />
-              <h4 className="text-[var(--text-primary)] font-bold mb-1 text-base">Nenhum histórico de consultas</h4>
-            </div>
-          )}
+                {/* Finalidades autorizadas */}
+                {isLgpdAtivo && consentimentoAtivo && (
+                  <div className="mt-2">
+                    <p className="text-xs font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Finalidades autorizadas</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {Object.entries(FINALIDADES_META).map(([key, meta]) => {
+                        const Icon = meta.icon
+                        const autorizado = (consentimentoAtivo as any)?.finalidades?.[key] ?? false
+                        return (
+                          <div
+                            key={key}
+                            className={`flex items-start gap-3 p-3.5 rounded-2xl border text-xs ${autorizado
+                              ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-800/40'
+                              : 'bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] border-[var(--border)] opacity-60'
+                              }`}
+                          >
+                            <Icon className={`h-4 w-4 shrink-0 mt-0.5 ${autorizado ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--text-muted)]'}`} />
+                            <div>
+                              <p className={`font-extrabold ${autorizado ? 'text-emerald-800 dark:text-emerald-300' : 'text-[var(--text-muted)]'}`}>
+                                {meta.label}
+                              </p>
+                              <p className="text-[var(--text-muted)] dark:text-[var(--text-muted)] mt-0.5 leading-snug">{meta.descricao}</p>
+                            </div>
+                            {autorizado ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 ml-auto mt-0.5" />
+                            ) : (
+                              <XCircle className="h-4 w-4 text-[var(--border-medium)] shrink-0 ml-auto mt-0.5" />
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-          {activeTab === 'proximo' && (
-            <div className="text-center py-12">
-              <DollarSign className="h-5 w-5 mx-auto mb-3 text-[var(--primary)]" />
-              <h4 className="text-[var(--text-primary)] font-bold mb-1 text-base">Planejamento de Tratamento</h4>
-              <button 
-                onClick={() => setOrcamentoModalOpen(true)}
-                className="mt-4 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] px-4 py-2 rounded-xl font-bold text-sm"
-              >
-                Novo Orçamento
-              </button>
-            </div>
-          )}
+            {activeTab === 'historico' && (
+              <div className="text-center py-12">
+                <Calendar className="h-5 w-5 mx-auto mb-3 text-[var(--text-muted)]" />
+                <h4 className="text-[var(--text-primary)] font-bold mb-1 text-base">Nenhum histórico de consultas</h4>
+              </div>
+            )}
 
-          {activeTab === 'financeiro' && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-extrabold text-[var(--text-primary)]">Histórico Financeiro</h3>
-                  <p className="text-xs text-[var(--text-muted)] font-medium mt-0.5">
-                    {cobrancas.length === 0 ? 'Nenhuma cobrança' : `${cobrancas.length} cobrança${cobrancas.length > 1 ? 's' : ''} registada${cobrancas.length > 1 ? 's' : ''}`}
-                  </p>
-                </div>
+            {activeTab === 'proximo' && (
+              <div className="text-center py-12">
+                <DollarSign className="h-5 w-5 mx-auto mb-3 text-[var(--primary)]" />
+                <h4 className="text-[var(--text-primary)] font-bold mb-1 text-base">Planejamento de Tratamento</h4>
                 <button
-                  onClick={() => setCobrancaModalOpen(true)}
-                  className="flex items-center gap-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 rounded-2xl shadow-sm transition-all active:scale-95"
+                  onClick={() => setOrcamentoModalOpen(true)}
+                  className="mt-4 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] px-4 py-2 rounded-xl font-bold text-sm"
                 >
-                  <Plus className="h-4 w-4" /> Nova Cobrança
+                  Novo Orçamento
                 </button>
               </div>
+            )}
 
-              {loadingCobrancas ? (
-                <div className="space-y-2.5">
-                  {[1, 2, 3].map(i => (
-                    <div key={i} className="h-16 rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] animate-pulse" />
-                  ))}
+            {activeTab === 'financeiro' && (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-extrabold text-[var(--text-primary)]">Histórico Financeiro</h3>
+                    <p className="text-xs text-[var(--text-muted)] font-medium mt-0.5">
+                      {cobrancas.length === 0 ? 'Nenhuma cobrança' : `${cobrancas.length} cobrança${cobrancas.length > 1 ? 's' : ''} registada${cobrancas.length > 1 ? 's' : ''}`}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setCobrancaModalOpen(true)}
+                    className="flex items-center gap-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 rounded-2xl shadow-sm transition-all active:scale-95"
+                  >
+                    <Plus className="h-4 w-4" /> Nova Cobrança
+                  </button>
                 </div>
-              ) : cobrancas.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-14 text-center bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)]">
-                  <CreditCard className="h-10 w-10 text-[var(--border-medium)] mb-3" />
-                  <p className="text-sm font-bold text-[var(--text-secondary)]">Sem cobranças registadas</p>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">Gere uma cobrança para este paciente.</p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {cobrancas.map(cb => {
-                    const isPago = cb.status === 'PAGO'
-                    const isCancelado = cb.status === 'CANCELADO'
-                    return (
-                      <div
-                        key={cb.id}
-                        className="flex items-center gap-4 p-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border)]/70  shadow-[0_1px_6px_-2px_rgba(15,23,42,0.04)] hover:shadow-bento hover:-translate-y-0.5 transition-all duration-200"
-                      >
+
+                {loadingCobrancas ? (
+                  <div className="space-y-2.5">
+                    {[1, 2, 3].map(i => (
+                      <div key={i} className="h-16 rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] animate-pulse" />
+                    ))}
+                  </div>
+                ) : cobrancas.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-14 text-center bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)]">
+                    <CreditCard className="h-10 w-10 text-[var(--border-medium)] mb-3" />
+                    <p className="text-sm font-bold text-[var(--text-secondary)]">Sem cobranças registadas</p>
+                    <p className="text-xs text-[var(--text-muted)] mt-1">Gere uma cobrança para este paciente.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {cobrancas.map(cb => {
+                      const isPago = cb.status === 'PAGO'
+                      const isCancelado = cb.status === 'CANCELADO'
+                      return (
                         <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                            isPago ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400'
+                          key={cb.id}
+                          className="flex items-center gap-4 p-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border)]/70  shadow-[0_1px_6px_-2px_rgba(15,23,42,0.04)] hover:shadow-bento hover:-translate-y-0.5 transition-all duration-200"
+                        >
+                          <div
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isPago ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400'
                               : isCancelado ? 'bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] text-[var(--text-muted)]'
                                 : 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          <CreditCard className="h-4 w-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-extrabold text-[var(--text-primary)] truncate">{cb.descricao || 'Cobrança'}</p>
-                          <p className="text-xs text-[var(--text-muted)] font-medium mt-0.5">
-                            {new Date(cb.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                          </p>
-                        </div>
-                        <div className="flex flex-col items-end gap-1.5 shrink-0">
-                          <span className="text-sm font-black text-[var(--text-primary)]">
-                            {Number(cb.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                          </span>
-                          <span className={`text-xs font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                            isPago ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
+                              }`}
+                          >
+                            <CreditCard className="h-4 w-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-extrabold text-[var(--text-primary)] truncate">{cb.descricao || 'Cobrança'}</p>
+                            <p className="text-xs text-[var(--text-muted)] font-medium mt-0.5">
+                              {new Date(cb.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            </p>
+                          </div>
+                          <div className="flex flex-col items-end gap-1.5 shrink-0">
+                            <span className="text-sm font-black text-[var(--text-primary)]">
+                              {Number(cb.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            </span>
+                            <span className={`text-xs font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full ${isPago ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
                               : isCancelado ? 'bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] text-[var(--text-muted)]'
                                 : 'bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400'
-                          }`}>
-                            {isPago ? 'Pago' : isCancelado ? 'Cancelado' : 'Pendente'}
-                          </span>
+                              }`}>
+                              {isPago ? 'Pago' : isCancelado ? 'Cancelado' : 'Pendente'}
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+                {erroCobrancas && (
+                  <p className="text-xs text-rose-500 font-semibold flex items-center gap-1.5">
+                    <AlertOctagon className="h-3.5 w-3.5" /> {erroCobrancas}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'prontuario' && (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-extrabold text-[var(--text-primary)]">Evoluções Clínicas</h3>
+                    <p className="text-xs text-[var(--text-muted)] font-medium mt-0.5">
+                      {evolucoes.length === 0 ? 'Nenhuma evolução' : `${evolucoes.length} evolução${evolucoes.length > 1 ? 'ões' : ''} registada${evolucoes.length > 1 ? 's' : ''}`}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setEvolucaoSelecionada(null)
+                      setModalAberto(true)
+                    }}
+                    className="flex items-center gap-2 text-xs font-bold text-[var(--on-primary)] bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] px-4 py-2.5 rounded-2xl  transition-all active:scale-95"
+                  >
+                    <Plus className="h-4 w-4" /> Nova Evolução
+                  </button>
+                </div>
+
+                {loadingEvolucoes ? (
+                  <div className="space-y-2.5">
+                    {[1, 2, 3].map(i => <EvolucaoSkeleton key={i} />)}
+                  </div>
+                ) : evolucoes.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-14 text-center bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)]">
+                    <ClipboardList className="h-10 w-10 text-[var(--border-medium)] mb-3" />
+                    <p className="text-sm font-bold text-[var(--text-secondary)]">Nenhuma evolução registada</p>
+                    <p className="text-xs text-[var(--text-muted)] mt-1">Registe a primeira evolução clínica deste paciente.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {evolucoes.map(ev => (
+                      <div
+                        key={ev.id}
+                        className="group flex items-start gap-4 p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border)]/70  shadow-[0_1px_6px_-2px_rgba(15,23,42,0.04)] hover:shadow-bento hover:-translate-y-0.5 transition-all duration-200"
+                      >
+                        <div className="w-9 h-9 rounded-xl bg-[var(--primary-subtle)] flex items-center justify-center shrink-0 mt-0.5">
+                          <ClipboardList className="h-4 w-4 text-[var(--primary)]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1.5">
+                            <span className="text-xs font-extrabold text-[var(--primary)]">
+                              {new Date(ev.data_evolucao + 'T00:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            </span>
+                          </div>
+                          <p className="text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap">{ev.descricao}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={() => { setEvolucaoSelecionada(ev); setModalAberto(true) }}
+                            className="p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--primary)] hover:bg-[var(--primary-subtle)] hover:bg-[var(--primary-subtle)] transition-colors"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => excluirEvolucao(ev.id)}
+                            className="p-2 rounded-xl text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
-                    )
-                  })}
-                </div>
-              )}
-              {erroCobrancas && (
-                <p className="text-xs text-rose-500 font-semibold flex items-center gap-1.5">
-                  <AlertOctagon className="h-3.5 w-3.5" /> {erroCobrancas}
-                </p>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'prontuario' && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-extrabold text-[var(--text-primary)]">Evoluções Clínicas</h3>
-                  <p className="text-xs text-[var(--text-muted)] font-medium mt-0.5">
-                    {evolucoes.length === 0 ? 'Nenhuma evolução' : `${evolucoes.length} evolução${evolucoes.length > 1 ? 'ões' : ''} registada${evolucoes.length > 1 ? 's' : ''}`}
+                    ))}
+                  </div>
+                )}
+                {erroEvolucoes && (
+                  <p className="text-xs text-rose-500 font-semibold flex items-center gap-1.5">
+                    <AlertOctagon className="h-3.5 w-3.5" /> {erroEvolucoes}
                   </p>
-                </div>
-                <button
-                  onClick={() => {
-                    setEvolucaoSelecionada(null)
-                    setModalAberto(true)
-                  }}
-                  className="flex items-center gap-2 text-xs font-bold text-[var(--on-primary)] bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] px-4 py-2.5 rounded-2xl  transition-all active:scale-95"
-                >
-                  <Plus className="h-4 w-4" /> Nova Evolução
+                )}
+              </div>
+            )}
+
+            {activeTab === 'odontograma' && (
+              <OdontogramaInterativo pacienteId={pacienteId} />
+            )}
+
+            {activeTab === 'anamnese' && (
+              <div className="bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border p-8 text-center">
+                <HeartPulse className="h-10 w-10 text-[var(--primary)] mx-auto mb-4" />
+                <button onClick={() => setAnamneseOpen(true)} className="bg-[var(--primary-fill)] text-[var(--on-primary)] px-6 py-3 rounded-xl font-bold text-sm">
+                  Abrir Ficha de Anamnese
                 </button>
               </div>
-
-              {loadingEvolucoes ? (
-                <div className="space-y-2.5">
-                  {[1, 2, 3].map(i => <EvolucaoSkeleton key={i} />)}
-                </div>
-              ) : evolucoes.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-14 text-center bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)]">
-                  <ClipboardList className="h-10 w-10 text-[var(--border-medium)] mb-3" />
-                  <p className="text-sm font-bold text-[var(--text-secondary)]">Nenhuma evolução registada</p>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">Registe a primeira evolução clínica deste paciente.</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {evolucoes.map(ev => (
-                    <div
-                      key={ev.id}
-                      className="group flex items-start gap-4 p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border)]/70  shadow-[0_1px_6px_-2px_rgba(15,23,42,0.04)] hover:shadow-bento hover:-translate-y-0.5 transition-all duration-200"
-                    >
-                      <div className="w-9 h-9 rounded-xl bg-[var(--primary-subtle)] flex items-center justify-center shrink-0 mt-0.5">
-                        <ClipboardList className="h-4 w-4 text-[var(--primary)]" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1.5">
-                          <span className="text-xs font-extrabold text-[var(--primary)]">
-                            {new Date(ev.data_evolucao + 'T00:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                          </span>
-                        </div>
-                        <p className="text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap">{ev.descricao}</p>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button
-                          onClick={() => { setEvolucaoSelecionada(ev); setModalAberto(true) }}
-                          className="p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--primary)] hover:bg-[var(--primary-subtle)] hover:bg-[var(--primary-subtle)] transition-colors"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => excluirEvolucao(ev.id)}
-                          className="p-2 rounded-xl text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {erroEvolucoes && (
-                <p className="text-xs text-rose-500 font-semibold flex items-center gap-1.5">
-                  <AlertOctagon className="h-3.5 w-3.5" /> {erroEvolucoes}
-                </p>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'odontograma' && (
-            <OdontogramaInterativo pacienteId={pacienteId} />
-          )}
-
-          {activeTab === 'anamnese' && (
-            <div className="bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-2xl border p-8 text-center">
-              <HeartPulse className="h-10 w-10 text-[var(--primary)] mx-auto mb-4" />
-              <button onClick={() => setAnamneseOpen(true)} className="bg-[var(--primary-fill)] text-[var(--on-primary)] px-6 py-3 rounded-xl font-bold text-sm">
-                Abrir Ficha de Anamnese
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
 
-      {modalAberto && session?.user?.id && (
-        <ModalNovaEvolucao
+        {modalAberto && session?.user?.id && (
+          <ModalNovaEvolucao
+            pacienteId={pacienteId}
+            dentistaId={session.user.id}
+            evolucaoParaEditar={evolucaoSelecionada}
+            onClose={() => setModalAberto(false)}
+            onSaved={carregarEvolucoes}
+          />
+        )}
+
+        <ModalConsentimentoLGPD
+          isOpen={modalLgpdOpen}
+          onClose={() => setModalLgpdOpen(false)}
           pacienteId={pacienteId}
-          dentistaId={session.user.id}
-          evolucaoParaEditar={evolucaoSelecionada}
-          onClose={() => setModalAberto(false)}
-          onSaved={carregarEvolucoes}
+          pacienteNome={paciente?.nome || ''}
+          consentimentoAtual={consentimentoAtivo}
+          onSuccess={async () => {
+            await carregarConsentimentos()
+            await carregarPaciente()
+          }}
         />
-      )}
 
-      <ModalConsentimentoLGPD
-        isOpen={modalLgpdOpen}
-        onClose={() => setModalLgpdOpen(false)}
-        pacienteId={pacienteId}
-        pacienteNome={paciente?.nome || ''}
-        consentimentoAtual={consentimentoAtivo}
-        onSuccess={async () => {
-          await carregarConsentimentos()
-          await carregarPaciente()
-        }}
-      />
+        <AnamneseDigitalModal
+          pacienteNome={paciente?.nome || ''}
+          isOpen={anamneseOpen}
+          onClose={() => setAnamneseOpen(false)}
+        />
 
-      <AnamneseDigitalModal
-        pacienteNome={paciente?.nome || ''}
-        isOpen={anamneseOpen}
-        onClose={() => setAnamneseOpen(false)}
-      />
+        <ModalNovoOrcamento
+          pacienteId={pacienteId}
+          isOpen={orcamentoModalOpen}
+          onClose={() => setOrcamentoModalOpen(false)}
+          onSuccess={() => setOrcamentoModalOpen(false)}
+        />
 
-      <ModalNovoOrcamento
-        pacienteId={pacienteId}
-        isOpen={orcamentoModalOpen}
-        onClose={() => setOrcamentoModalOpen(false)}
-        onSuccess={() => setOrcamentoModalOpen(false)}
-      />
-
-      <ModalNovaCobranca
-        pacienteId={pacienteId}
-        isOpen={cobrancaModalOpen}
-        onClose={() => setCobrancaModalOpen(false)}
-        onSuccess={() => {
-          setCobrancaModalOpen(false)
-          carregarCobrancas()
-        }}
-      />
+        <ModalNovaCobranca
+          pacienteId={pacienteId}
+          isOpen={cobrancaModalOpen}
+          onClose={() => setCobrancaModalOpen(false)}
+          onSuccess={() => {
+            setCobrancaModalOpen(false)
+            carregarCobrancas()
+          }}
+        />
       </div>
     </div>
   )
