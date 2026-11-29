@@ -319,4 +319,15 @@ describe('Consistência Dashboard KPI × Módulo Financeiro — mesmo mês, mesm
 
     vi.useRealTimers()
   })
+
+  it.fails(
+    'procedimento de R$ 200 + pagamento de R$ 200 do mesmo procedimento deveria retornar R$ 200 (atualmente duplica para R$ 400)',
+    () => {
+      const total = calcularReceitaRealizadaTotal(
+        [{ valor: 200, status: 'pago' }],
+        [{ valor_cobrado: 200 }],
+      )
+      expect(total).toBe(200)
+    },
+  )
 })
