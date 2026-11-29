@@ -12,27 +12,29 @@
  *  ✅ Sem dados fixos/mock. Estados vazios retornam null, nunca 0 falso.
  *
  * Fórmulas:
- *  - Receita: por created_at (data de lançamento), status pago/recebido/concluido.
- *  - A receber: receitas pendentes do período (não soma cobrancas — misturadas c/ orçamentos).
- *  - Comparecimento: atendidos ÷ (atendidos + faltas), passado, excl. canceladas.
- *    "confirmado" NÃO conta como atendido. Sem base → null (nunca 0%).
- *  - Pacientes novos: por created_at no período.
- *
- * Papéis com acesso por KPI:
- *  - financeiro: receitaMes, aReceber (não vê agenda nem equipe/pacientes)
- *  - admin, admin_clinica, super_admin: todos os 4 KPIs
- *  - dentista, recepcao: apenas comparecimento e pacientesNovos
+ *  - Receita do mês: reutiliza `fetchReceitaRealizadaPeriodo` do módulo Financeiro
+ *    com limites do mês em `America/Sao_Paulo` (`receitas` pagas + `procedimentos_realizados`).
+ *  - A receber: TODAS as receitas financeiras pendentes até hoje (não filtra pelo mês),
+ *    excluindo `status = null` e `'ativo'` (prescrições), com divisão deste mês / meses anteriores.
+ *  - Comparecimento: usa `AGENDA_STATUS` exato da Agenda; passado (< hoje em SP), exclui
+ *    `cancelado` e futuras; `"confirmado"` NÃO conta como atendido; sem base → null.
+ *  - Pacientes novos: por `created_at` no mês selecionado em `America/Sao_Paulo`.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import { requireActiveClinic } from '@/app/lib/auth-guards';
 import type { UserRole } from '@/app/lib/database.types';
+import { AGENDA_STATUS } from '@/app/lib/agenda-status';
+import {
+  getTodaySaoPaulo,
+  getMonthBoundsSaoPaulo,
+} from '@/app/lib/date-sao-paulo';
+import { STATUS_RECEITA_PENDENTE_FINANCEIRO } from '@/app/lib/financeiro-utils';
+import { fetchReceitaRealizadaPeriodo } from '@/app/lib/financeiro-server';
 import {
   calcVariacao,
-  aggregateReceitas,
+  aggregateAReceber,
   aggregateComparecimento,
-  STATUS_RECEITA_PAGA,
-  STATUS_AGENDA_CANCELADA,
 } from '@/app/lib/dashboard-kpis-utils';
 
 // ─── Tipos Públicos ─────────────────────────────────────────────────────────
@@ -47,6 +49,8 @@ export interface KpiReceitaMes {
 export interface KpiAReceber {
   aReceber: number;
   count: number;
+  desteMes: number;
+  mesesAnteriores: number;
 }
 
 export interface KpiComparecimento {
@@ -90,8 +94,8 @@ function hasRole(role: UserRole, allowed: UserRole[]): boolean {
 
 /**
  * Busca os 4 KPIs do dashboard em paralelo.
- * @param ano  Ano do período (padrão: ano atual)
- * @param mes  Mês 0-indexed do período (padrão: mês atual)
+ * @param ano  Ano do período (padrão: ano atual em America/Sao_Paulo)
+ * @param mes  Mês 0-indexed do período (padrão: mês atual em America/Sao_Paulo)
  */
 export async function fetchDashboardKpis(
   ano?: number,
@@ -102,80 +106,55 @@ export async function fetchDashboardKpis(
     const { supabase, profile } = ctx;
     const role = profile.role as UserRole;
 
-    const now = new Date();
-    const todayISO = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Sao_Paulo',
-    }).format(now);
-
-    const [todayYear, todayMonth] = todayISO.split('-').map(Number);
+    const { todayDate, endOfTodayISO, year: todayYear, monthIndex: todayMonth } =
+      getTodaySaoPaulo();
     const targetYear = ano ?? todayYear;
-    const targetMonth = mes !== undefined ? mes : todayMonth - 1; // 0–11
+    const targetMonth = mes !== undefined ? mes : todayMonth; // 0–11
 
-    // Limites ISO (created_at) do período selecionado e do anterior
-    const startOfPeriod = new Date(targetYear, targetMonth, 1).toISOString();
-    const endOfPeriod   = new Date(targetYear, targetMonth + 1, 0, 23, 59, 59, 999).toISOString();
-
-    const startOfPrev = new Date(targetYear, targetMonth - 1, 1).toISOString();
-    const endOfPrev   = new Date(targetYear, targetMonth, 0, 23, 59, 59, 999).toISOString();
-
-    // Limites YYYY-MM-DD (data_consulta) sem desvio de fuso
-    const pad2 = (n: number) => String(n).padStart(2, '0');
-    const lastDayOfPeriod = new Date(targetYear, targetMonth + 1, 0).getDate();
-    const periodStartDate = `${targetYear}-${pad2(targetMonth + 1)}-01`;
-    const periodEndDate = `${targetYear}-${pad2(targetMonth + 1)}-${pad2(lastDayOfPeriod)}`;
+    const currentBounds = getMonthBoundsSaoPaulo(targetYear, targetMonth);
+    const prevBounds = getMonthBoundsSaoPaulo(targetYear, targetMonth - 1);
 
     const result: DashboardKpisResult = { success: true };
 
     // ── KPI 1 & 2: Receita e A Receber (somente papéis financeiros) ──────────
     if (hasRole(role, ROLES_FINANCEIRO)) {
-      const [receitasRes, receitasPrevRes] = await Promise.all([
+      const [recMesRes, recPrevRes, aReceberRes] = await Promise.all([
+        fetchReceitaRealizadaPeriodo(supabase, currentBounds.startISO, currentBounds.endISO),
+        fetchReceitaRealizadaPeriodo(supabase, prevBounds.startISO, prevBounds.endISO),
         supabase
           .from('receitas')
-          .select('valor, status')
-          .gte('created_at', startOfPeriod)
-          .lte('created_at', endOfPeriod),
-
-        supabase
-          .from('receitas')
-          .select('valor, status')
-          .gte('created_at', startOfPrev)
-          .lte('created_at', endOfPrev),
+          .select('valor, status, created_at')
+          .in('status', [...STATUS_RECEITA_PENDENTE_FINANCEIRO])
+          .gt('valor', 0)
+          .lte('created_at', endOfTodayISO),
       ]);
 
-      const { totalPago: receitaMes, totalPendente: aReceber, countPendente } =
-        aggregateReceitas(receitasRes.data ?? []);
-
-      const receitaMesAnterior = (receitasPrevRes.data ?? [])
-        .filter((r: { status: string | null }) =>
-          (STATUS_RECEITA_PAGA as readonly string[]).includes((r.status ?? '').trim().toLowerCase()),
-        )
-        .reduce((acc: number, r: { valor: number | string | null }) => acc + (Number(r.valor) || 0), 0);
-
       result.receitaMes = {
-        receitaMes,
-        receitaMesAnterior,
-        variacaoPercent: calcVariacao(receitaMes, receitaMesAnterior),
+        receitaMes: recMesRes.total,
+        receitaMesAnterior: recPrevRes.total,
+        variacaoPercent: calcVariacao(recMesRes.total, recPrevRes.total),
       };
 
-      result.aReceber = {
-        aReceber,
-        count: countPendente,
-      };
+      result.aReceber = aggregateAReceber(
+        aReceberRes.data ?? [],
+        currentBounds.startISO,
+        currentBounds.endISO,
+      );
     }
 
     // ── KPI 3: Comparecimento (papéis com acesso à agenda) ───────────────────
     if (hasRole(role, ROLES_AGENDA)) {
-      // Consultas com data_consulta no período E no passado (< todayISO)
-      // Excluindo canceladas e futuras
+      // Consultas com data_consulta no período E no passado (< todayDate em SP)
+      // Excluindo AGENDA_STATUS.CANCELADO e futuras
       const { data: agendaData } = await supabase
         .from('agendamentos')
         .select('status, data_consulta')
-        .gte('data_consulta', periodStartDate)
-        .lte('data_consulta', periodEndDate)
-        .lt('data_consulta', todayISO)
-        .not('status', 'in', `(${STATUS_AGENDA_CANCELADA.join(',')})`);
+        .gte('data_consulta', currentBounds.startDate)
+        .lte('data_consulta', currentBounds.endDate)
+        .lt('data_consulta', todayDate)
+        .neq('status', AGENDA_STATUS.CANCELADO);
 
-      result.comparecimento = aggregateComparecimento(agendaData ?? [], todayISO);
+      result.comparecimento = aggregateComparecimento(agendaData ?? [], todayDate);
     }
 
     // ── KPI 4: Pacientes Novos (papéis com acesso a pacientes) ───────────────
@@ -184,14 +163,14 @@ export async function fetchDashboardKpis(
         supabase
           .from('pacientes')
           .select('id', { count: 'exact', head: true })
-          .gte('created_at', startOfPeriod)
-          .lte('created_at', endOfPeriod),
+          .gte('created_at', currentBounds.startISO)
+          .lte('created_at', currentBounds.endISO),
 
         supabase
           .from('pacientes')
           .select('id', { count: 'exact', head: true })
-          .gte('created_at', startOfPrev)
-          .lte('created_at', endOfPrev),
+          .gte('created_at', prevBounds.startISO)
+          .lte('created_at', prevBounds.endISO),
       ]);
 
       const pacientesNovos = novosRes.count ?? 0;

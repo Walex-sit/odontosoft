@@ -15,6 +15,16 @@
 import { createServerClient } from '@/app/lib/supabase/server';
 import { requireActiveClinic } from '@/app/lib/auth-guards';
 import type { Database } from '@/app/lib/database.types';
+import {
+  getTodaySaoPaulo,
+  getMonthBoundsSaoPaulo,
+  getDateRangeBoundsSaoPaulo,
+} from '@/app/lib/date-sao-paulo';
+import {
+  STATUS_RECEITA_PAGA,
+  isReceitaPaga,
+  calcularReceitaRealizadaTotal,
+} from '@/app/lib/financeiro-utils';
 
 type ReceitaUpdate = Database['public']['Tables']['receitas']['Update'];
 type DespesaUpdate = Database['public']['Tables']['despesas']['Update'];
@@ -83,43 +93,41 @@ export interface ProfissionaisResult {
 // ─── Helpers internos ─────────────────────────────────────────────────────
 
 /**
- * Calcula o range de datas ISO [inicio, fim] com base no filtro de período.
+ * Calcula o range de datas e limites ISO em `America/Sao_Paulo` com base no filtro de período.
  * Retorna null se o período for 'todos'.
  */
 function calcDateRange(
   periodo: PeriodoFilter
-): { inicio: string; fim: string } | null {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-
-  const toDate = (d: Date) =>
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
+): { inicio: string; fim: string; startISO: string; endISO: string } | null {
   if (periodo === 'todos') return null;
 
+  const { todayDate, year, monthIndex } = getTodaySaoPaulo();
+
   if (periodo === 'este_mes') {
-    const inicio = new Date(now.getFullYear(), now.getMonth(), 1);
-    const fim = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    return { inicio: toDate(inicio), fim: toDate(fim) };
+    const b = getMonthBoundsSaoPaulo(year, monthIndex);
+    return { inicio: b.startDate, fim: b.endDate, startISO: b.startISO, endISO: b.endISO };
   }
 
   if (periodo === 'mes_passado') {
-    const inicio = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const fim = new Date(now.getFullYear(), now.getMonth(), 0);
-    return { inicio: toDate(inicio), fim: toDate(fim) };
+    const b = getMonthBoundsSaoPaulo(year, monthIndex - 1);
+    return { inicio: b.startDate, fim: b.endDate, startISO: b.startISO, endISO: b.endISO };
   }
 
   if (periodo === 'este_ano') {
-    const inicio = new Date(now.getFullYear(), 0, 1);
-    const fim = new Date(now.getFullYear(), 11, 31);
-    return { inicio: toDate(inicio), fim: toDate(fim) };
+    const inicio = `${year}-01-01`;
+    const fim = `${year}-12-31`;
+    const bounds = getDateRangeBoundsSaoPaulo(inicio, fim);
+    return { inicio, fim, ...bounds };
   }
 
-  // '7', '30', '90' — últimos N dias
+  // '7', '30', '90' — últimos N dias (calendário em America/Sao_Paulo)
   const dias = parseInt(periodo, 10);
-  const inicioD = new Date(now);
-  inicioD.setDate(inicioD.getDate() - dias);
-  return { inicio: toDate(inicioD), fim: toDate(now) };
+  const [y, m, d] = todayDate.split('-').map(Number);
+  const inicioDt = new Date(Date.UTC(y, m - 1, d - dias));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const inicio = `${inicioDt.getUTCFullYear()}-${pad(inicioDt.getUTCMonth() + 1)}-${pad(inicioDt.getUTCDate())}`;
+  const bounds = getDateRangeBoundsSaoPaulo(inicio, todayDate);
+  return { inicio, fim: todayDate, ...bounds };
 }
 
 // ─── Action: Buscar Lançamentos Financeiros ───────────────────────────────
@@ -169,13 +177,13 @@ export async function fetchLancamentosFinanceiros(
 
     if (dateRange) {
       receitasQuery = receitasQuery
-        .gte('created_at', `${dateRange.inicio}T00:00:00.000Z`)
-        .lte('created_at', `${dateRange.fim}T23:59:59.999Z`);
+        .gte('created_at', dateRange.startISO)
+        .lte('created_at', dateRange.endISO);
     }
 
     if (filters.status !== 'todos') {
       if (filters.status === 'pago') {
-        receitasQuery = receitasQuery.in('status', ['pago', 'recebido', 'concluido']);
+        receitasQuery = receitasQuery.in('status', [...STATUS_RECEITA_PAGA]);
       } else if (filters.status === 'pendente') {
         receitasQuery = receitasQuery.in('status', ['pendente', 'ativo', 'em_aberto', null as unknown as string]);
       }
@@ -199,8 +207,8 @@ export async function fetchLancamentosFinanceiros(
 
     if (dateRange) {
       procsQuery = procsQuery
-        .gte('data_realizacao', `${dateRange.inicio}T00:00:00.000Z`)
-        .lte('data_realizacao', `${dateRange.fim}T23:59:59.999Z`);
+        .gte('data_realizacao', dateRange.startISO)
+        .lte('data_realizacao', dateRange.endISO);
     }
 
     if (targetProfissionalId) {
@@ -225,8 +233,8 @@ export async function fetchLancamentosFinanceiros(
 
     if (dateRange) {
       despesasQuery = despesasQuery
-        .gte('created_at', `${dateRange.inicio}T00:00:00.000Z`)
-        .lte('created_at', `${dateRange.fim}T23:59:59.999Z`);
+        .gte('created_at', dateRange.startISO)
+        .lte('created_at', dateRange.endISO);
     }
 
     if (filters.status !== 'todos') {
@@ -331,17 +339,22 @@ export async function fetchLancamentosFinanceiros(
     const todasSaidas = lancamentos.filter((l) => l.tipo === 'saida');
 
     const faturamentoTotal = todasEntradas.reduce((s, r) => s + r.valor, 0);
-    const totalRecebido = todasEntradas
-      .filter((r) => ['pago', 'recebido', 'concluido'].includes(r.status.toLowerCase()))
-      .reduce((s, r) => s + r.valor, 0);
+    const totalRecebido = calcularReceitaRealizadaTotal(
+      todasEntradas
+        .filter((r) => r.origem === 'receita')
+        .map((r) => ({ valor: r.valor, status: r.status })),
+      todasEntradas
+        .filter((r) => r.origem === 'procedimento')
+        .map((r) => ({ valor_cobrado: r.valor })),
+    );
     const aReceber = todasEntradas
-      .filter((r) => !['pago', 'recebido', 'concluido'].includes(r.status.toLowerCase()))
+      .filter((r) => !isReceitaPaga(r.status))
       .reduce((s, r) => s + r.valor, 0);
     const inadimplencia = todasEntradas
       .filter((r) => {
         const created = new Date(r.data);
         const diff = (Date.now() - created.getTime()) / (1000 * 60 * 60 * 24);
-        return diff > 30 && !['pago', 'recebido', 'concluido'].includes(r.status.toLowerCase());
+        return diff > 30 && !isReceitaPaga(r.status);
       })
       .reduce((s, r) => s + r.valor, 0);
     const despesasPeriodo = todasSaidas.reduce((s, d) => s + d.valor, 0);

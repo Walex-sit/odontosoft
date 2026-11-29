@@ -14,6 +14,7 @@
 
 import { createServerClient } from '@/app/lib/supabase/server'
 import { requireActiveClinic } from '@/app/lib/auth-guards'
+import { AGENDA_STATUS } from '@/app/lib/agenda-status'
 
 export interface AgendamentoPayload {
   paciente_id: string
@@ -62,7 +63,7 @@ export async function createAgendamento(
     .eq('clinica_id', clinicaId)
     .eq('dentista_id', payload.dentista_id)
     .eq('data_consulta', payload.data_consulta)
-    .neq('status', 'cancelado')
+    .neq('status', AGENDA_STATUS.CANCELADO)
 
   if (conflitoError) {
     console.error('[agenda.createAgendamento] Erro ao verificar conflitos:', conflitoError.message)
@@ -99,7 +100,7 @@ export async function createAgendamento(
       hora_fim: payload.hora_fim ?? null,
       procedimento: payload.procedimento ?? null,
       observacoes: payload.observacoes ?? null,
-      status: payload.status ?? 'agendado',
+      status: payload.status ?? AGENDA_STATUS.AGENDADO,
     }])
     .select('id')
     .single()

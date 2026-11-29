@@ -2,6 +2,7 @@
 
 import { X, CalendarDays, Clock, User, FileText, MessageCircle, Activity, Stethoscope, Phone } from 'lucide-react'
 import { updateAgendamentoStatus } from '@/app/actions/agenda'
+import { AGENDA_STATUS } from '@/app/lib/agenda-status'
 import { toast } from 'sonner'
 import { useState } from 'react'
 
@@ -12,12 +13,12 @@ interface Props {
   agendamento: any | null
 }
 
-const statusColors: any = {
-  agendado: 'bg-[var(--primary-subtle)] text-[var(--primary)]',
-  confirmado: 'bg-green-100 text-green-700',
-  espera: 'bg-yellow-100 text-yellow-700',
-  atendido: 'bg-[var(--primary-subtle)] text-[var(--primary)]',
-  cancelado: 'bg-red-100 text-red-700'
+const statusColors: Record<string, string> = {
+  [AGENDA_STATUS.AGENDADO]: 'bg-[var(--primary-subtle)] text-[var(--primary)]',
+  [AGENDA_STATUS.CONFIRMADO]: 'bg-green-100 text-green-700',
+  [AGENDA_STATUS.ESPERA]: 'bg-yellow-100 text-yellow-700',
+  [AGENDA_STATUS.ATENDIDO]: 'bg-[var(--primary-subtle)] text-[var(--primary)]',
+  [AGENDA_STATUS.CANCELADO]: 'bg-red-100 text-red-700',
 }
 
 export default function DetalhesAgendamentoModal({ isOpen, onClose, onSuccess, agendamento }: Props) {
@@ -125,7 +126,7 @@ export default function DetalhesAgendamentoModal({ isOpen, onClose, onSuccess, a
         <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[var(--border)]">
           <button 
             disabled={loading}
-            onClick={() => handleStatusChange('confirmado')}
+            onClick={() => handleStatusChange(AGENDA_STATUS.CONFIRMADO)}
             className="w-full py-2.5 rounded-xl text-sm font-bold text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 transition-colors"
           >
             Confirmar Presença
@@ -133,7 +134,7 @@ export default function DetalhesAgendamentoModal({ isOpen, onClose, onSuccess, a
           
           <button 
             disabled={loading}
-            onClick={() => handleStatusChange('espera')}
+            onClick={() => handleStatusChange(AGENDA_STATUS.ESPERA)}
             className="w-full py-2.5 rounded-xl text-sm font-bold text-yellow-700 bg-yellow-50 hover:bg-yellow-100 border border-yellow-200 transition-colors"
           >
             Mover para Espera
@@ -141,7 +142,7 @@ export default function DetalhesAgendamentoModal({ isOpen, onClose, onSuccess, a
           
           <button 
             disabled={loading}
-            onClick={() => handleStatusChange('atendido')}
+            onClick={() => handleStatusChange(AGENDA_STATUS.ATENDIDO)}
             className="w-full py-2.5 rounded-xl text-sm font-bold text-[var(--primary)] bg-[var(--primary-subtle)] hover:bg-[var(--primary-subtle)] border border-[var(--primary)]/30 transition-colors"
           >
             Finalizar Atendimento
@@ -149,7 +150,7 @@ export default function DetalhesAgendamentoModal({ isOpen, onClose, onSuccess, a
           
           <button 
             disabled={loading}
-            onClick={() => handleStatusChange('cancelado')}
+            onClick={() => handleStatusChange(AGENDA_STATUS.CANCELADO)}
             className="w-full py-2.5 rounded-xl text-sm font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors"
           >
             Cancelar

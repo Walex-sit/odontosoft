@@ -23,6 +23,7 @@ import {
 import NovoAgendamentoModal from '../../components/NovoAgendamentoModal'
 import DetalhesAgendamentoModal from '../../components/DetalhesAgendamentoModal'
 import LembreteModal from '../../components/LembreteModal'
+import { AGENDA_STATUS } from '@/app/lib/agenda-status'
 import { ListSkeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
@@ -114,18 +115,18 @@ function avatarColor(nome: string) {
 // ─── Tipos de status ──────────────────────────────────────────────────────────
 
 const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string; dot: string }> = {
-  agendado:   { label: 'Agendado',        bg: 'var(--primary-subtle)', text: 'var(--primary)',        dot: 'var(--primary)' },
-  confirmado: { label: 'Confirmado',      bg: 'var(--success-bg)',     text: 'var(--success)',        dot: 'var(--success)' },
-  espera:     { label: 'Na Espera',       bg: 'var(--warning-bg)',     text: 'var(--warning)',        dot: 'var(--warning)' },
-  atendido:   { label: 'Atendido',        bg: 'var(--bg-base)',        text: 'var(--text-primary)',   dot: 'var(--text-secondary)' },
-  cancelado:  { label: 'Cancelado',       bg: 'var(--error-bg)',       text: 'var(--error)',          dot: 'var(--error)' },
+  [AGENDA_STATUS.AGENDADO]:   { label: 'Agendado',        bg: 'var(--primary-subtle)', text: 'var(--primary)',        dot: 'var(--primary)' },
+  [AGENDA_STATUS.CONFIRMADO]: { label: 'Confirmado',      bg: 'var(--success-bg)',     text: 'var(--success)',        dot: 'var(--success)' },
+  [AGENDA_STATUS.ESPERA]:     { label: 'Na Espera',       bg: 'var(--warning-bg)',     text: 'var(--warning)',        dot: 'var(--warning)' },
+  [AGENDA_STATUS.ATENDIDO]:   { label: 'Atendido',        bg: 'var(--bg-base)',        text: 'var(--text-primary)',   dot: 'var(--text-secondary)' },
+  [AGENDA_STATUS.CANCELADO]:  { label: 'Cancelado',       bg: 'var(--error-bg)',       text: 'var(--error)',          dot: 'var(--error)' },
 }
 
 // ─── Sub-componentes ──────────────────────────────────────────────────────────
 
 /** Pílula de status estilizada */
 function StatusPill({ status }: { status: string }) {
-  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG['agendado']
+  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG[AGENDA_STATUS.AGENDADO]
   return (
     <span
       style={{ background: cfg.bg, color: cfg.text }}

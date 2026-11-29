@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import {
-  Building2, Users, ShieldCheck, Cpu, Save, Sliders, Smartphone, Mail, Globe,
+  Building2, Users, ShieldCheck, Save, Sliders,
   UserPlus, Loader2, Pencil, Trash2, Percent, FileText, CheckCircle2, AlertTriangle,
   Clock, Lock, ExternalLink, RefreshCw, Download, Upload, X, Camera, CreditCard, Sparkles, Check,
 } from 'lucide-react'
@@ -74,7 +74,7 @@ function MetricCard({
 export default function ConfiguracoesPage() {
   const { profile, session, isSuperAdmin, isLifetime } = useAuth()
   const { clinica: ctxClinica, refreshClinica } = useClinica()
-  const [activeTab, setActiveTab] = useState<'perfil' | 'usuarios' | 'assinatura' | 'integracoes' | 'comissoes' | 'seguranca'>('perfil')
+  const [activeTab, setActiveTab] = useState<'perfil' | 'usuarios' | 'assinatura' | 'comissoes' | 'seguranca'>('perfil')
   const [salvando, setSalvando] = useState(false)
 
   // ─── Assinatura & Planos SaaS ─────────────────────────────────────────────
@@ -406,14 +406,6 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  // Estado de Integrações (mantido como mock por ora)
-  const [integracoes, setIntegracoes] = useState({
-    whatsapp: true,
-    nfe: false,
-    googleCalendar: true,
-    pagamentosPix: true
-  })
-
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
   const lgpdPercent = complianceStats && complianceStats.totalPacientes > 0
@@ -460,7 +452,6 @@ export default function ConfiguracoesPage() {
               { id: 'usuarios', label: 'Usuários e Permissões', icon: <Users className="h-4 w-4" /> },
               { id: 'assinatura', label: 'Assinatura & Planos', icon: <CreditCard className="h-4 w-4" /> },
               { id: 'comissoes', label: 'Comissões', icon: <Percent className="h-4 w-4" /> },
-              { id: 'integracoes', label: 'Integrações', icon: <Cpu className="h-4 w-4" /> },
               { id: 'seguranca', label: 'Segurança', icon: <ShieldCheck className="h-4 w-4" /> },
             ] as const
           ).map(tab => (
@@ -1291,69 +1282,6 @@ export default function ConfiguracoesPage() {
                 Não foi possível carregar os dados da assinatura da clínica.
               </div>
             )}
-          </div>
-        )}
-
-        {/* ABA 3: INTEGRAÇÕES */}
-        {activeTab === 'integracoes' && (
-          <div className="bg-[var(--bg-surface)] p-8 rounded-[32px] border border-[var(--border)]  shadow-sm space-y-6">
-            <h3 className="text-lg font-bold text-[var(--text-primary)] border-b border-[var(--border)] pb-3 mb-4">Serviços Conectados</h3>
-
-            <div className="space-y-4">
-              <div className="p-5 border border-[var(--border)]  rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-green-50 text-green-600 rounded-xl">
-                    <Smartphone className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-[var(--text-primary)]">WhatsApp / Notificações Automáticas</h4>
-                    <p className="text-xs text-[var(--text-muted)] font-semibold mt-0.5">Envio automático de lembretes e confirmações de consulta</p>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={integracoes.whatsapp}
-                  onChange={e => setIntegracoes(p => ({ ...p, whatsapp: e.target.checked }))}
-                  className="h-5 w-5 rounded text-[var(--primary)] focus:ring-[var(--primary)]/30 border-[var(--border-medium)]  cursor-pointer"
-                />
-              </div>
-
-              <div className="p-5 border border-[var(--border)]  rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-[var(--primary-subtle)] text-[var(--primary)] rounded-xl">
-                    <Mail className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-[var(--text-primary)]">Google Calendar</h4>
-                    <p className="text-xs text-[var(--text-muted)] font-semibold mt-0.5">Sincronização bidirecional das agendas da clínica</p>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={integracoes.googleCalendar}
-                  onChange={e => setIntegracoes(p => ({ ...p, googleCalendar: e.target.checked }))}
-                  className="h-5 w-5 rounded text-[var(--primary)] focus:ring-[var(--primary)]/30 border-[var(--border-medium)]  cursor-pointer"
-                />
-              </div>
-
-              <div className="p-5 border border-[var(--border)]  rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-[var(--primary-subtle)] text-[var(--primary)] rounded-xl">
-                    <Globe className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-[var(--text-primary)]">Recebimento via PIX &amp; Cartões (Gateway)</h4>
-                    <p className="text-xs text-[var(--text-muted)] font-semibold mt-0.5">Geração de QR Code PIX dinâmico e conciliação bancária</p>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={integracoes.pagamentosPix}
-                  onChange={e => setIntegracoes(p => ({ ...p, pagamentosPix: e.target.checked }))}
-                  className="h-5 w-5 rounded text-[var(--primary)] focus:ring-[var(--primary)]/30 border-[var(--border-medium)]  cursor-pointer"
-                />
-              </div>
-            </div>
           </div>
         )}
 

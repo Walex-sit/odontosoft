@@ -609,7 +609,7 @@ export default function DashboardOverview() {
                         <span className="text-xs font-semibold text-[var(--text-muted)]">vs. mês anterior</span>
                       </div>
                       <p className="text-xs text-[var(--text-muted)] font-medium mt-auto pt-2 border-t border-[var(--border)]/60">
-                        Receita por data de lançamento · pagas
+                        Receita realizada no período · data de lançamento
                       </p>
                     </>
                   ) : (
@@ -648,8 +648,13 @@ export default function DashboardOverview() {
                       <span className="text-xs font-semibold text-[var(--text-muted)]">
                         {r!.count} {r!.count === 1 ? 'receita pendente' : 'receitas pendentes'}
                       </span>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)] font-medium">
+                        <span>{formatCurrency(r!.desteMes)} deste mês</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatCurrency(r!.mesesAnteriores)} meses anteriores</span>
+                      </div>
                       <p className="text-xs text-[var(--text-muted)] font-medium mt-auto pt-2 border-t border-[var(--border)]/60">
-                        Somente receitas pendentes do período
+                        Todas as receitas pendentes até hoje
                       </p>
                     </>
                   ) : (

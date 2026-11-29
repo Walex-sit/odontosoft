@@ -36,22 +36,15 @@ describe('Verificação Pontual das 3 Funcionalidades', () => {
   })
 
   describe('2. Réguas de Comunicação', () => {
-    it('o botão disparar deve informar modo de demonstração/simulação e não afirmar envio real', () => {
+    it('deve redirecionar /regua-cobranca para o dashboard (/overview) e não expor simulação de disparo', () => {
       const content = fs.readFileSync(reguaPath, 'utf8')
 
-      // Função dispararManual deve indicar simulação / modo de demonstração
-      expect(content).toContain('[Modo Demonstração]')
-      expect(content).toContain('Nenhuma mensagem real foi enviada')
-      expect(content).not.toContain('Disparo manual da régua "${nome}" iniciado! Verificando elegíveis...')
+      expect(content).toContain("redirect('/overview')")
+      expect(content).not.toContain('Disparo manual da régua')
     })
 
-    it('as mensagens padrão devem utilizar a marca oficial OdontoSoft', () => {
-      const reguaContent = fs.readFileSync(reguaPath, 'utf8')
+    it('o layout de impressão deve utilizar a marca oficial OdontoSoft', () => {
       const layoutContent = fs.readFileSync(imprimirLayoutPath, 'utf8')
-
-      // Templates de régua com OdontoSoft
-      expect(reguaContent).toContain('na OdontoSoft')
-      expect(reguaContent).not.toContain('Clínica OdontoSoft')
 
       // Título do layout de impressão atualizado para OdontoSoft
       expect(layoutContent).toContain('Impressão - OdontoSoft')

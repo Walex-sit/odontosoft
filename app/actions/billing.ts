@@ -47,7 +47,6 @@ export interface ClinicSubscriptionData {
   dentistasCadastrados: number
   dentistasLimite: number | 'Ilimitado'
   pacientesCadastrados: number
-  armazenamentoUsadoMb: number
   faturas: InvoiceItem[]
   stripeCustomerId: string | null
   podeGerenciar: boolean
@@ -240,7 +239,6 @@ export async function fetchClinicSubscription(targetClinicaId?: string): Promise
         dentistasCadastrados: dentistasCount || 1,
         dentistasLimite: isLifetime ? 'Ilimitado' : dentistasLimite,
         pacientesCadastrados: pacientesCount || 0,
-        armazenamentoUsadoMb: 420, // 420 MB
         faturas,
         stripeCustomerId: clinica.stripe_customer_id,
         podeGerenciar,

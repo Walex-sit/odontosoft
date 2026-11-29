@@ -1,19 +1,18 @@
 /**
  * app/lib/dashboard-kpis-utils.ts
  * ─────────────────────────────────────────────────────────────────────────────
- * Funções puras de cálculo e agregação dos 4 KPIs do Dashboard (Bloco C).
+ * Funções puras de cálculo e agregação dos 4 KPIs do Dashboard (Bloco C/D).
  * Separadas da Server Action ('use server') para respeitar a exigência do
  * Next.js de que arquivos 'use server' exportem apenas funções assíncronas,
  * e para permitir testes unitários puros sem dependência do Supabase.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-export const STATUS_RECEITA_PAGA = ['pago', 'recebido', 'concluido'] as const;
-export const STATUS_RECEITA_CANCELADA = ['cancelado', 'cancelada'] as const;
-
-export const STATUS_AGENDA_ATENDIDO = ['atendido', 'realizado', 'concluido'] as const;
-export const STATUS_AGENDA_FALTA = ['faltou', 'nao_compareceu', 'ausente'] as const;
-export const STATUS_AGENDA_CANCELADA = ['cancelado', 'cancelada'] as const;
+import { AGENDA_STATUS } from '@/app/lib/agenda-status';
+import {
+  isReceitaPendenteFinanceira,
+  type ReceitaValorRow,
+} from '@/app/lib/financeiro-utils';
 
 /**
  * Calcula variação percentual arredondada entre período atual e anterior.
@@ -35,41 +34,54 @@ export function calcComparecimento(atendidos: number, faltas: number): number | 
   return Math.round((atendidos / base) * 100);
 }
 
-export interface ReceitaRowInput {
-  valor: number | string | null;
-  status: string | null;
+export interface AReceberSummary {
+  aReceber: number;
+  count: number;
+  desteMes: number;
+  mesesAnteriores: number;
 }
 
 /**
- * Agrega receitas pagas e receitas pendentes (excluindo canceladas).
- * Trata `status === null` como pendente (consistente com `app/actions/financeiro.ts`).
+ * Agrega todas as receitas pendentes financeiras até hoje (`status` explícito em
+ * `STATUS_RECEITA_PENDENTE_FINANCEIRO` e `valor > 0`).
+ * Registros com `status = null` ou `status = 'ativo'` (prescrições) são ignorados.
+ * Separa o total entre `desteMes` (no mês de referência) e `mesesAnteriores` (< mês).
  */
-export function aggregateReceitas(rows: ReceitaRowInput[]): {
-  totalPago: number;
-  totalPendente: number;
-  countPendente: number;
-} {
-  let totalPago = 0;
-  let totalPendente = 0;
-  let countPendente = 0;
+export function aggregateAReceber(
+  rows: ReceitaValorRow[],
+  monthStartISO: string,
+  monthEndISO: string,
+): AReceberSummary {
+  let aReceber = 0;
+  let count = 0;
+  let desteMes = 0;
+  let mesesAnteriores = 0;
+
+  const monthStartMs = Date.parse(monthStartISO);
+  const monthEndMs = Date.parse(monthEndISO);
 
   for (const row of rows) {
-    const status = (row.status ?? 'pendente').trim().toLowerCase();
-    const valor = Number(row.valor) || 0;
-
-    if ((STATUS_RECEITA_CANCELADA as readonly string[]).includes(status)) {
+    if (!isReceitaPendenteFinanceira(row.status, row.valor)) {
       continue;
     }
 
-    if ((STATUS_RECEITA_PAGA as readonly string[]).includes(status)) {
-      totalPago += valor;
-    } else {
-      totalPendente += valor;
-      countPendente += 1;
+    const valor = Number(row.valor) || 0;
+    aReceber += valor;
+    count += 1;
+
+    if (row.created_at) {
+      const createdMs = Date.parse(row.created_at);
+      if (!Number.isNaN(createdMs)) {
+        if (createdMs >= monthStartMs && createdMs <= monthEndMs) {
+          desteMes += valor;
+        } else if (createdMs < monthStartMs) {
+          mesesAnteriores += valor;
+        }
+      }
     }
   }
 
-  return { totalPago, totalPendente, countPendente };
+  return { aReceber, count, desteMes, mesesAnteriores };
 }
 
 export interface AgendamentoRowInput {
@@ -78,12 +90,14 @@ export interface AgendamentoRowInput {
 }
 
 /**
- * Calcula o comparecimento do período a partir das linhas de `agendamentos`.
+ * Calcula o comparecimento do período usando exatamente os status gravados
+ * pela Agenda (`AGENDA_STATUS`).
  * Regras:
  *  - Apenas consultas com `data_consulta` estritamente anterior a `todayISO` (passadas)
- *  - Exclui canceladas (`cancelado`, `cancelada`) e futuras (`>= todayISO`)
- *  - "confirmado", "agendado", "espera" NÃO contam como atendido nem como falta
- *  - Sem base (atendidos + faltas === 0) → `percentual: null`
+ *  - Exclui `AGENDA_STATUS.CANCELADO` e futuras (`>= todayISO`)
+ *  - `AGENDA_STATUS.CONFIRMADO`, `AGENDADO` e `ESPERA` NÃO contam como atendido nem falta
+ *  - A Agenda não grava status de falta hoje, portanto `faltas = 0` até existir na Agenda
+ *  - Sem base (`atendidos + faltas === 0`) → `percentual: null`
  */
 export function aggregateComparecimento(
   rows: AgendamentoRowInput[],
@@ -94,7 +108,7 @@ export function aggregateComparecimento(
   faltas: number;
 } {
   let atendidos = 0;
-  let faltas = 0;
+  const faltas = 0;
 
   for (const row of rows) {
     if (!row.data_consulta || row.data_consulta >= todayISO) {
@@ -102,14 +116,12 @@ export function aggregateComparecimento(
     }
 
     const status = (row.status ?? '').trim().toLowerCase();
-    if ((STATUS_AGENDA_CANCELADA as readonly string[]).includes(status)) {
+    if (status === AGENDA_STATUS.CANCELADO) {
       continue;
     }
 
-    if ((STATUS_AGENDA_ATENDIDO as readonly string[]).includes(status)) {
+    if (status === AGENDA_STATUS.ATENDIDO) {
       atendidos += 1;
-    } else if ((STATUS_AGENDA_FALTA as readonly string[]).includes(status)) {
-      faltas += 1;
     }
   }
 
