@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import {
-  Download, FileSpreadsheet, TrendingUp, Users,
-  Calendar, Activity, Printer, CalendarDays, ClipboardList,
+  TrendingUp, Users,
+  Calendar, Activity, CalendarDays, ClipboardList,
   ArrowUpRight, ArrowDownRight, AlertTriangle, Package,
-  Clock, CheckCircle2, Circle, Banknote,
+  Clock, CheckCircle2, Circle, Banknote, Plus,
 } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid,
@@ -24,6 +24,9 @@ import { useAuth } from '@/app/components/RequireAuth'
 import { useClinica } from '@/app/contexts/ClinicaContext'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { supabase } from '@/app/lib/supabaseClient'
+import NovoAgendamentoModal from '@/app/components/NovoAgendamentoModal'
+import NovoPacienteSlideOver from '@/app/components/NovoPacienteSlideOver'
 
 // ─── Sparkline decorativa ────────────────────────────────────────────────────
 function SparklineCurve({ color = '#10b981', trend = 'up' }: { color?: string; trend?: 'up' | 'down' }) {
@@ -67,11 +70,11 @@ function SectionHeader({ title, description }: { title: string; description?: st
 
 // ─── Status badge do agendamento ─────────────────────────────────────────────
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
-  agendado:   { label: 'Agendado',   color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30', icon: <Circle size={10} /> },
+  agendado: { label: 'Agendado', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30', icon: <Circle size={10} /> },
   confirmado: { label: 'Confirmado', color: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success)]/30', icon: <CheckCircle2 size={10} /> },
-  atendido:   { label: 'Atendido',   color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30', icon: <CheckCircle2 size={10} /> },
-  realizado:  { label: 'Realizado',  color: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success)]/30', icon: <CheckCircle2 size={10} /> },
-  concluido:  { label: 'Concluído',  color: 'bg-[var(--bg-base)] text-[var(--text-secondary)] border-[var(--border)]', icon: <CheckCircle2 size={10} /> },
+  atendido: { label: 'Atendido', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30', icon: <CheckCircle2 size={10} /> },
+  realizado: { label: 'Realizado', color: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success)]/30', icon: <CheckCircle2 size={10} /> },
+  concluido: { label: 'Concluído', color: 'bg-[var(--bg-base)] text-[var(--text-secondary)] border-[var(--border)]', icon: <CheckCircle2 size={10} /> },
 }
 function getStatusConf(status: string) {
   return STATUS_CONFIG[status?.toLowerCase()] ?? { label: status, color: 'bg-[var(--bg-base)] text-[var(--text-secondary)] border-[var(--border)]', icon: <Circle size={10} /> }
@@ -198,9 +201,15 @@ export default function DashboardOverview() {
   const { profile, session } = useAuth()
   const { clinica, isSuperAdminContext, loading: clinicaLoading } = useClinica()
   const router = useRouter()
-  const isFinanceiroOrAdmin = profile?.role === 'admin' || profile?.role === 'admin_clinica' || profile?.role === 'financeiro'
+  const isFinanceiroOrAdmin = profile?.role === 'admin' || profile?.role === 'admin_clinica' || profile?.role === 'financeiro' || profile?.role === 'super_admin'
+  const canCreateClinical = profile?.role === 'admin' || profile?.role === 'admin_clinica' || profile?.role === 'dentista' || profile?.role === 'recepcao' || profile?.role === 'super_admin'
+  const canCreateBilling = profile?.role === 'admin' || profile?.role === 'admin_clinica' || profile?.role === 'financeiro' || profile?.role === 'super_admin'
 
   const [imageError, setImageError] = useState(false)
+  const [novaConsultaOpen, setNovaConsultaOpen] = useState(false)
+  const [novoPacienteOpen, setNovoPacienteOpen] = useState(false)
+  const [modalPacientes, setModalPacientes] = useState<{ id: string; nome: string }[]>([])
+  const [modalDentistas, setModalDentistas] = useState<{ id: string; nome: string }[]>([])
 
   // Super Admin em modo global → Painel Global
   useEffect(() => {
@@ -221,7 +230,6 @@ export default function DashboardOverview() {
     despesasVencidas: DespesaVencida[]
   } | null>(null)
   const [complement, setComplement] = useState<{ despesasMes: number; saldoLiquido: number } | null>(null)
-  const [exportOpen, setExportOpen] = useState(false)
   const [carregando, setCarregando] = useState(true)
   const [carregandoAlerts, setCarregandoAlerts] = useState(true)
 
@@ -244,7 +252,7 @@ export default function DashboardOverview() {
     }
     if (isClinicalRole) {
       const firstName = cleanNome.split(/\s+/)[0].toLowerCase()
-      const isFeminine = firstName.endsWith('a') || ['aline','simone','monique','janice','viviane','tatiane','cristiane'].includes(firstName)
+      const isFeminine = firstName.endsWith('a') || ['aline', 'simone', 'monique', 'janice', 'viviane', 'tatiane', 'cristiane'].includes(firstName)
       return `${isFeminine ? 'Dra.' : 'Dr.'} ${cleanNome}`
     }
     return cleanNome
@@ -271,20 +279,18 @@ export default function DashboardOverview() {
   const clinicaNome = clinica?.nome_exibido || clinica?.nome || 'Clínica Odontológica'
 
   const roleDisplayMap: Record<string, { label: string; color: string }> = {
-    admin:         { label: 'Administrador Geral',      color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
-    admin_clinica: { label: 'Administrador da Clínica', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
-    dentista:      { label: 'Cirurgião-Dentista',       color: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success)]/30' },
-    financeiro:    { label: 'Gestor Financeiro',        color: 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning)]/30' },
-    recepcao:      { label: 'Recepção & Atendimento',   color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    super_admin:   { label: 'Super Admin',            color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    admin:         { label: 'Administrador',          color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    admin_clinica: { label: 'Administrador',          color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    dentista:      { label: 'Cirurgião-Dentista',     color: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success)]/30' },
+    financeiro:    { label: 'Gestor Financeiro',      color: 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning)]/30' },
+    recepcao:      { label: 'Recepção & Atendimento', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
   }
-  const roleInfo = roleDisplayMap[profile?.role || 'dentista'] || {
-    label: 'Profissional',
-    color: 'bg-[var(--bg-base)] text-[var(--text-secondary)] border-[var(--border)]',
-  }
+  const roleInfo = profile?.role ? (roleDisplayMap[profile.role] ?? null) : null
 
   const dataExtenso = useMemo(() =>
     new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
-  [])
+    [])
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val)
@@ -317,30 +323,25 @@ export default function DashboardOverview() {
     ? metrics.faturamentoMensal - complement.despesasMes
     : null
 
-  const handleExportCSV = () => {
-    setExportOpen(false)
-    if (!charts) return
-    const headers = ['Mes', 'Receitas', 'Despesas', 'Lucro']
-    const rows = charts.cashFlow.map((item: any) =>
-      [item.name, item.receitas, item.despesas, item.receitas - item.despesas].join(',')
-    )
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n')
-    const link = document.createElement('a')
-    link.setAttribute('href', encodeURI(csvContent))
-    link.setAttribute('download', 'relatorio_financeiro.csv')
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+  async function abrirNovaConsulta() {
+    setNovaConsultaOpen(true)
+    if (modalPacientes.length === 0 || modalDentistas.length === 0) {
+      const [pacRes, dentRes] = await Promise.all([
+        supabase.from('pacientes').select('id, nome').order('nome', { ascending: true }),
+        supabase.from('user_profiles').select('id, nome').eq('role', 'dentista').order('nome', { ascending: true }),
+      ])
+      if (pacRes.data) setModalPacientes(pacRes.data)
+      if (dentRes.data) setModalDentistas(dentRes.data)
+    }
   }
-
-  const handleExportPDF = () => { setExportOpen(false); window.print() }
 
   // Contagem total de alertas para badge
   const totalAlertas = (alerts?.estoqueCritico.length ?? 0) + (alerts?.despesasVencidas.length ?? 0)
 
   return (
     <div className="flex flex-col min-h-dvh w-full h-full bg-[var(--bg-base)] text-[var(--text-primary)] overflow-y-auto print:bg-white print:text-[var(--text-primary)]">
-      <style dangerouslySetInnerHTML={{__html: `
+      <style dangerouslySetInnerHTML={{
+        __html: `
         @media print {
           body * { visibility: hidden; }
           #printable-dashboard, #printable-dashboard * { visibility: visible; }
@@ -350,22 +351,25 @@ export default function DashboardOverview() {
       `}} />
 
       {/* ── Cabeçalho ─────────────────────────────────────────────────────── */}
-      <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-6 sm:p-8 border-b border-[var(--border)] bg-[var(--bg-surface)] shadow-2xs shrink-0 no-print gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[var(--text-primary)] tracking-tight">
-            {isFinanceiroOrAdmin ? 'Dashboard Gerencial' : 'Dashboard Clínico'}
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between p-4 sm:p-6 lg:p-8 border-b border-[var(--border)] bg-[var(--bg-surface)] shadow-2xs shrink-0 no-print gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-black text-[var(--text-primary)] tracking-tight">
+            {isFinanceiroOrAdmin ? 'Visão geral da clínica' : 'Dashboard Clínico'}
           </h1>
           <p className="text-xs sm:text-sm font-semibold text-[var(--text-muted)] mt-1">
             {isFinanceiroOrAdmin
-              ? 'Visão geral do desempenho financeiro e operacional da clínica'
+              ? 'Acompanhamento gerencial, financeiro e operacional da clínica'
               : 'Resumo diário e atalhos operacionais rápidos'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2.5 bg-[var(--bg-surface)] border border-[var(--border)]/80  rounded-2xl px-3.5 py-2 shadow-2xs transition-all hover:border-[var(--border-medium)] ">
-            <span className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">Mês:</span>
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl px-3.5 py-2 shadow-2xs transition-all hover:border-[var(--border-medium)]">
+            <label htmlFor="overview-periodo" className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">
+              Período:
+            </label>
             <input
+              id="overview-periodo"
               type="month"
               value={mesSelecionado}
               onChange={(e) => setMesSelecionado(e.target.value)}
@@ -373,26 +377,35 @@ export default function DashboardOverview() {
             />
           </div>
 
-          {isFinanceiroOrAdmin && (
-            <div className="relative">
+          {canCreateClinical && (
+            <>
               <button
-                onClick={() => setExportOpen(!exportOpen)}
-                className="bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm transition-all  flex items-center gap-2 active:scale-95"
+                type="button"
+                onClick={abrirNovaConsulta}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] text-xs sm:text-sm font-bold transition-colors cursor-pointer"
               >
-                <Download size={15} />
-                Exportar
+                <Plus size={15} />
+                Nova consulta
               </button>
-              {exportOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-[var(--bg-surface)] border border-[var(--border)]/90  rounded-2xl shadow-xl z-50 overflow-hidden py-1">
-                  <button onClick={handleExportPDF} className="w-full text-left px-4 py-2.5 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] flex items-center gap-3 border-b border-[var(--border)]/80 transition-colors">
-                    <Printer size={15} className="text-[var(--text-muted)]" /> Em PDF / Imprimir
-                  </button>
-                  <button onClick={handleExportCSV} className="w-full text-left px-4 py-2.5 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors">
-                    <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" /> Em Planilha (CSV)
-                  </button>
-                </div>
-              )}
-            </div>
+              <button
+                type="button"
+                onClick={() => setNovoPacienteOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-xs sm:text-sm font-bold text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <Plus size={15} className="text-[var(--primary)]" />
+                Novo paciente
+              </button>
+            </>
+          )}
+
+          {canCreateBilling && (
+            <Link
+              href="/financeiro"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-xs sm:text-sm font-bold text-[var(--text-primary)] transition-colors"
+            >
+              <Plus size={15} className="text-[var(--primary)]" />
+              Nova cobrança
+            </Link>
           )}
         </div>
       </header>
@@ -431,7 +444,7 @@ export default function DashboardOverview() {
                         {initials}
                       </div>
                     )}
-                    <span title="Profissional conectado ao OdontoSoft" className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[var(--bg-surface)] ring-2 ring-[var(--bg-surface)]">
+                    <span title="Usuário conectado ao OdontoSoft" className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[var(--bg-surface)] ring-2 ring-[var(--bg-surface)]">
                       <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[var(--success)]" />
                     </span>
                   </div>
@@ -443,9 +456,11 @@ export default function DashboardOverview() {
                         {saudacao},{' '}
                         <span className="text-[var(--primary)]">{displayName}</span>!
                       </h2>
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${roleInfo.color}`}>
-                        {roleInfo.label}
-                      </span>
+                      {roleInfo && (
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${roleInfo.color}`}>
+                          {roleInfo.label}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 font-medium flex items-center gap-2 flex-wrap">
                       <span>{dataExtenso}</span>
@@ -464,21 +479,13 @@ export default function DashboardOverview() {
               </div>
 
               {/* Links rápidos */}
-              <div className="relative z-10 mt-6 pt-5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-[var(--text-secondary)]">
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[var(--success-bg)] text-[var(--success)] font-bold border border-[var(--success)]/30">
-                    Sistema Operante
-                  </span>
-                  <span>Isolamento Ativo ({clinicaNome})</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Link href="/agenda" className="font-bold text-[var(--primary)] hover:text-[var(--primary-hover)] flex items-center gap-1 transition-colors">
-                    Grade Semanal <ArrowUpRight size={14} />
-                  </Link>
-                  <Link href="/pacientes" className="font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1 transition-colors">
-                    Buscar Paciente <ArrowUpRight size={14} />
-                  </Link>
-                </div>
+              <div className="relative z-10 mt-6 pt-5 border-t border-[var(--border)] flex flex-wrap items-center justify-end gap-4 text-xs">
+                <Link href="/agenda" className="font-bold text-[var(--primary)] hover:text-[var(--primary-hover)] flex items-center gap-1 transition-colors">
+                  Grade Semanal <ArrowUpRight size={14} />
+                </Link>
+                <Link href="/pacientes" className="font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1 transition-colors">
+                  Buscar Paciente <ArrowUpRight size={14} />
+                </Link>
               </div>
             </div>
 
@@ -852,6 +859,25 @@ export default function DashboardOverview() {
         )}
 
       </main>
+
+      <NovoAgendamentoModal
+        isOpen={novaConsultaOpen}
+        onClose={() => setNovaConsultaOpen(false)}
+        onSuccess={() => {
+          loadData(mesSelecionado)
+          loadAlerts()
+        }}
+        pacientes={modalPacientes}
+        dentistas={modalDentistas}
+      />
+
+      <NovoPacienteSlideOver
+        isOpen={novoPacienteOpen}
+        onClose={() => setNovoPacienteOpen(false)}
+        onSuccess={() => {
+          loadData(mesSelecionado)
+        }}
+      />
     </div>
   )
 }
