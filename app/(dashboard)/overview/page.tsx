@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import {
   TrendingUp, Users,
-  Calendar, Activity, CalendarDays, ClipboardList,
+  Activity, CalendarDays, ClipboardList,
   ArrowUpRight, ArrowDownRight, AlertTriangle, Package,
   Clock, CheckCircle2, Circle, Banknote, Plus,
 } from 'lucide-react'
@@ -20,6 +20,10 @@ import {
   type EstoqueCritico,
   type DespesaVencida,
 } from '@/app/actions/dashboard'
+import {
+  fetchDashboardKpis,
+  type DashboardKpisResult,
+} from '@/app/actions/dashboard-kpis'
 import { useAuth } from '@/app/components/RequireAuth'
 import { useClinica } from '@/app/contexts/ClinicaContext'
 import Link from 'next/link'
@@ -28,31 +32,6 @@ import { supabase } from '@/app/lib/supabaseClient'
 import NovoAgendamentoModal from '@/app/components/NovoAgendamentoModal'
 import NovoPacienteSlideOver from '@/app/components/NovoPacienteSlideOver'
 
-// ─── Sparkline decorativa ────────────────────────────────────────────────────
-function SparklineCurve({ color = '#10b981', trend = 'up' }: { color?: string; trend?: 'up' | 'down' }) {
-  const gradId = `spark-${color.replace('#', '')}-${trend}`
-  return (
-    <svg className="w-18 h-8 opacity-85 shrink-0" viewBox="0 0 100 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={color} stopOpacity="0.0" />
-        </linearGradient>
-      </defs>
-      {trend === 'up' ? (
-        <>
-          <path d="M0 34 Q 25 32, 45 22 T 75 14 T 100 4 L 100 40 L 0 40 Z" fill={`url(#${gradId})`} />
-          <path d="M0 34 Q 25 32, 45 22 T 75 14 T 100 4" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
-        </>
-      ) : (
-        <>
-          <path d="M0 8 Q 25 12, 45 22 T 75 28 T 100 36 L 100 40 L 0 40 Z" fill={`url(#${gradId})`} />
-          <path d="M0 8 Q 25 12, 45 22 T 75 28 T 100 36" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
-        </>
-      )}
-    </svg>
-  )
-}
 
 // ─── Título de seção discreto ─────────────────────────────────────────────────
 function SectionHeader({ title, description }: { title: string; description?: string }) {
@@ -223,6 +202,7 @@ export default function DashboardOverview() {
 
   const [mesSelecionado, setMesSelecionado] = useState(mesAtualStr)
   const [metrics, setMetrics] = useState<any>(null)
+  const [kpis, setKpis] = useState<DashboardKpisResult | null>(null)
   const [charts, setCharts] = useState<any>(null)
   const [alerts, setAlerts] = useState<{
     agendamentosDia: AgendamentoDia[]
@@ -279,12 +259,12 @@ export default function DashboardOverview() {
   const clinicaNome = clinica?.nome_exibido || clinica?.nome || 'Clínica Odontológica'
 
   const roleDisplayMap: Record<string, { label: string; color: string }> = {
-    super_admin:   { label: 'Super Admin',            color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
-    admin:         { label: 'Administrador',          color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
-    admin_clinica: { label: 'Administrador',          color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
-    dentista:      { label: 'Cirurgião-Dentista',     color: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success)]/30' },
-    financeiro:    { label: 'Gestor Financeiro',      color: 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning)]/30' },
-    recepcao:      { label: 'Recepção & Atendimento', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    super_admin: { label: 'Super Admin', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    admin: { label: 'Administrador', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    admin_clinica: { label: 'Administrador', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
+    dentista: { label: 'Cirurgião-Dentista', color: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success)]/30' },
+    financeiro: { label: 'Gestor Financeiro', color: 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning)]/30' },
+    recepcao: { label: 'Recepção & Atendimento', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/30' },
   }
   const roleInfo = profile?.role ? (roleDisplayMap[profile.role] ?? null) : null
 
@@ -298,14 +278,16 @@ export default function DashboardOverview() {
   async function loadData(valorMes: string) {
     setCarregando(true)
     const [ano, mes] = valorMes.split('-').map(Number)
-    const [m, c, comp] = await Promise.all([
+    const [m, c, comp, k] = await Promise.all([
       fetchDashboardMetrics(ano, mes - 1),
       fetchDashboardCharts(),
       fetchDashboardComplement(ano, mes - 1),
+      fetchDashboardKpis(ano, mes - 1),
     ])
     if (m.success) setMetrics(m.data)
     if (c.success) setCharts(c.data)
     if (comp.success) setComplement(comp.data)
+    setKpis(k.success ? k : null)
     setCarregando(false)
   }
 
@@ -575,148 +557,224 @@ export default function DashboardOverview() {
         </section>
 
         {/* ════════════════════════════════════════════════════════════════════
-            SEÇÃO 2 — INDICADORES PRINCIPAIS
+            SEÇÃO 2 — 4 KPIs EM LINHA CHEIA
         ════════════════════════════════════════════════════════════════════ */}
         <section aria-label="Indicadores Principais">
-          <SectionHeader title="Indicadores Principais" />
+          <SectionHeader
+            title="Indicadores Principais"
+            description="Dados por data de lançamento · período selecionado"
+          />
 
-          <div className={`grid grid-cols-1 ${profile?.role === 'financeiro' ? 'md:grid-cols-1 lg:grid-cols-1' : 'sm:grid-cols-2 lg:grid-cols-4'} gap-5`}>
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${isFinanceiroOrAdmin && profile?.role !== 'financeiro' ? 'lg:grid-cols-4' : ''} gap-5`}>
 
-            {/* Faturamento Mensal */}
-            {isFinanceiroOrAdmin && (
-              <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col justify-between relative overflow-hidden group">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Faturamento Mensal</span>
-                  <div className="h-10 w-10 bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/20 rounded-2xl flex items-center justify-center shrink-0">
-                    <TrendingUp size={18} />
-                  </div>
-                </div>
-                <div className="flex items-end justify-between mt-auto">
-                  <div>
-                    <span className="text-3xl font-black text-[var(--text-primary)] tracking-tight block">
-                      {carregando ? '...' : formatCurrency(metrics?.faturamentoMensal || 0)}
-                    </span>
-                    <div className="flex items-center gap-2 mt-2">
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${metrics?.faturamentoCrescimento >= 0 ? 'text-emerald-700 bg-emerald-50 border-emerald-200/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/50' : 'text-rose-700 bg-rose-50 border-rose-200/70 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/50'}`}>
-                        {metrics?.faturamentoCrescimento >= 0 ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}
-                        {metrics?.faturamentoCrescimento >= 0 ? '+' : ''}{metrics?.faturamentoCrescimento || 0}%
-                      </span>
-                      <span className="text-xs font-semibold text-[var(--text-muted)]">vs. anterior</span>
+            {/* ── KPI 1: Receita do Mês ─────────────────────────────────── */}
+            {isFinanceiroOrAdmin && (() => {
+              const r = kpis?.receitaMes
+              const valor = r?.receitaMes ?? null
+              const variacao = r?.variacaoPercent ?? null
+              const temDados = valor !== null && valor > 0
+              return (
+                <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Receita do Mês</span>
+                    <div className="h-9 w-9 bg-[var(--primary-subtle)] text-[var(--chart-1)] border border-[var(--primary)]/20 rounded-2xl flex items-center justify-center shrink-0">
+                      <TrendingUp size={16} />
                     </div>
                   </div>
-                  <SparklineCurve color="#10b981" trend={metrics?.faturamentoCrescimento >= 0 ? 'up' : 'down'} />
-                </div>
-                <div className="mt-3 pt-3 border-t border-[var(--border)]/80 text-xs text-[var(--text-muted)]">
-                  Mês passado: <strong className="text-[var(--text-secondary)] font-bold">
-                    {carregando ? '...' : formatCurrency(metrics?.faturamentoMesAnterior || 0)}
-                  </strong>
-                </div>
-              </div>
-            )}
 
-            {/* Saldo Líquido */}
-            {isFinanceiroOrAdmin && (
-              <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col justify-between relative overflow-hidden group">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Saldo Líquido</span>
-                  <div className="h-10 w-10 bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 rounded-2xl flex items-center justify-center shrink-0">
-                    <Banknote size={18} />
-                  </div>
-                </div>
-                <div className="flex items-end justify-between mt-auto">
-                  <div>
-                    <span className={`text-3xl font-black tracking-tight block ${saldoLiquido === null ? 'text-[var(--text-secondary)]' : saldoLiquido >= 0 ? 'text-[var(--text-primary)]' : 'text-[var(--error)]'}`}>
-                      {carregando || saldoLiquido === null ? '...' : formatCurrency(saldoLiquido)}
-                    </span>
-                    <div className="mt-2 text-xs text-[var(--text-secondary)] font-semibold">
-                      Despesas: <span className="text-[var(--text-secondary)] font-bold">
-                        {carregando ? '...' : formatCurrency(complement?.despesasMes || 0)}
+                  {carregando ? (
+                    <div className="h-9 w-32 rounded-xl bg-[var(--bg-base)] animate-pulse" />
+                  ) : temDados ? (
+                    <>
+                      <span className="text-3xl font-black text-[var(--text-primary)] tracking-tight leading-none">
+                        {formatCurrency(valor!)}
                       </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {variacao !== null ? (
+                          <span
+                            className={`text-xs font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${
+                              variacao >= 0
+                                ? 'text-[var(--success)] bg-[var(--success-bg)] border-[var(--success)]/30'
+                                : 'text-[var(--error)] bg-[var(--error-bg)] border-[var(--error)]/30'
+                            }`}
+                          >
+                            {variacao >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                            {variacao >= 0 ? '+' : ''}{variacao}%
+                          </span>
+                        ) : (
+                          <span className="text-xs font-bold text-[var(--text-muted)] bg-[var(--bg-base)] border border-[var(--border)] px-2 py-0.5 rounded-lg">
+                            —
+                          </span>
+                        )}
+                        <span className="text-xs font-semibold text-[var(--text-muted)]">vs. mês anterior</span>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] font-medium mt-auto pt-2 border-t border-[var(--border)]/60">
+                        Receita por data de lançamento · pagas
+                      </p>
+                    </>
+                  ) : (
+                    <div className="flex flex-col gap-1 mt-auto">
+                      <span className="text-2xl font-black text-[var(--text-muted)]">—</span>
+                      <p className="text-xs text-[var(--text-muted)] font-medium">Nenhuma receita paga no período.</p>
+                      <Link href="/financeiro" className="text-xs font-bold text-[var(--primary)] hover:underline flex items-center gap-0.5 mt-1">
+                        Registrar receita <ArrowUpRight size={12} />
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
+            {/* ── KPI 2: A Receber ─────────────────────────────────────── */}
+            {isFinanceiroOrAdmin && (() => {
+              const r = kpis?.aReceber
+              const temDados = r !== undefined && r.count > 0
+              return (
+                <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">A Receber</span>
+                    <div className="h-9 w-9 bg-[var(--warning-bg)] text-[var(--chart-3)] border border-[var(--warning)]/30 rounded-2xl flex items-center justify-center shrink-0">
+                      <Banknote size={16} />
                     </div>
                   </div>
-                  <SparklineCurve color="#0F6E7A" trend={saldoLiquido === null || saldoLiquido >= 0 ? 'up' : 'down'} />
-                </div>
-                <div className="mt-3 pt-3 border-t border-[var(--border)] text-xs text-[var(--text-secondary)]">
-                  Receitas − Despesas do mês selecionado
-                </div>
-              </div>
-            )}
 
-            {/* Pacientes Ativos */}
-            {profile?.role !== 'financeiro' && (
-              <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col justify-between relative overflow-hidden group">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Pacientes Ativos</span>
-                  <div className="h-10 w-10 bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 rounded-2xl flex items-center justify-center shrink-0">
-                    <Users size={18} />
-                  </div>
-                </div>
-                <div className="flex items-end justify-between mt-auto">
-                  <div>
-                    <span className="text-3xl font-black text-[var(--text-primary)] tracking-tight block">
-                      {carregando ? '...' : (metrics?.pacientesAtivos || 0)}
-                    </span>
-                    <div className="flex items-center gap-2 mt-2">
-                      <span className="text-xs font-bold text-[var(--primary)] bg-[var(--primary-subtle)] border border-[var(--primary)]/30 px-2 py-0.5 rounded-lg">
-                        +{metrics?.pacientesCrescimento || 0} novos
+                  {carregando ? (
+                    <div className="h-9 w-32 rounded-xl bg-[var(--bg-base)] animate-pulse" />
+                  ) : temDados ? (
+                    <>
+                      <span className="text-3xl font-black text-[var(--warning)] tracking-tight leading-none">
+                        {formatCurrency(r!.aReceber)}
                       </span>
-                      <span className="text-xs font-semibold text-[var(--text-secondary)]">na semana</span>
+                      <span className="text-xs font-semibold text-[var(--text-muted)]">
+                        {r!.count} {r!.count === 1 ? 'receita pendente' : 'receitas pendentes'}
+                      </span>
+                      <p className="text-xs text-[var(--text-muted)] font-medium mt-auto pt-2 border-t border-[var(--border)]/60">
+                        Somente receitas pendentes do período
+                      </p>
+                    </>
+                  ) : (
+                    <div className="flex flex-col gap-1 mt-auto">
+                      <span className="text-2xl font-black text-[var(--text-muted)]">—</span>
+                      <p className="text-xs text-[var(--text-muted)] font-medium">Nenhuma receita pendente.</p>
+                      <Link href="/financeiro" className="text-xs font-bold text-[var(--primary)] hover:underline flex items-center gap-0.5 mt-1">
+                        Ver financeiro <ArrowUpRight size={12} />
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
+            {/* ── KPI 3: Comparecimento ───────────────────────────────── */}
+            {profile?.role !== 'financeiro' && (() => {
+              const c = kpis?.comparecimento
+              const percentual = c?.percentual ?? null
+              const temBase = percentual !== null && c !== undefined
+              return (
+                <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Comparecimento</span>
+                    <div className="h-9 w-9 bg-[var(--bg-base)] text-[var(--chart-1)] border border-[var(--border)] rounded-2xl flex items-center justify-center shrink-0">
+                      <Activity size={16} />
                     </div>
                   </div>
-                  <SparklineCurve color="#0F6E7A" trend="up" />
-                </div>
-              </div>
-            )}
 
-            {/* Consultas Hoje */}
-            {profile?.role !== 'financeiro' && (
-              <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento border border-[var(--border)] flex flex-col justify-between relative overflow-hidden group">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Consultas Hoje</span>
-                  <div className="h-10 w-10 bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 rounded-2xl flex items-center justify-center shrink-0">
-                    <Calendar size={18} />
-                  </div>
-                </div>
-                <div className="flex items-end justify-between mt-auto">
-                  <div>
-                    <span className="text-3xl font-black text-[var(--text-primary)] tracking-tight block">
-                      {carregando ? '...' : (metrics?.consultasHoje || 0)}
-                    </span>
-                    <div className="flex items-center gap-2 mt-2">
-                      <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                        <strong className="text-[var(--text-primary)] font-bold">{metrics?.consultasRealizadasHoje || 0}</strong> concluídas
+                  {carregando ? (
+                    <div className="h-9 w-24 rounded-xl bg-[var(--bg-base)] animate-pulse" />
+                  ) : temBase ? (
+                    <>
+                      <span
+                        className="text-3xl font-black tracking-tight leading-none"
+                        style={{ color: percentual >= 70 ? 'var(--chart-2)' : 'var(--chart-3)' }}
+                      >
+                        {percentual}%
                       </span>
+                      <div className="w-full bg-[var(--bg-base)] h-2 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${Math.min(percentual, 100)}%`,
+                            backgroundColor: percentual >= 70 ? 'var(--chart-2)' : 'var(--chart-3)',
+                          }}
+                        />
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] font-medium">
+                        {c!.atendidos} atendidos · {c!.faltas} {c!.faltas === 1 ? 'falta' : 'faltas'}
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)] font-medium mt-auto pt-2 border-t border-[var(--border)]/60">
+                        Consultas passadas · exclui confirmados e cancelados
+                      </p>
+                    </>
+                  ) : (
+                    <div className="flex flex-col gap-1 mt-auto">
+                      <span className="text-2xl font-black text-[var(--text-muted)]">—</span>
+                      <p className="text-xs text-[var(--text-muted)] font-medium">Sem consultas finalizadas no período.</p>
+                      <Link href="/agenda" className="text-xs font-bold text-[var(--primary)] hover:underline flex items-center gap-0.5 mt-1">
+                        Ver agenda <ArrowUpRight size={12} />
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
+            {/* ── KPI 4: Pacientes Novos ──────────────────────────────── */}
+            {profile?.role !== 'financeiro' && (() => {
+              const p = kpis?.pacientesNovos
+              const total = p?.pacientesNovos ?? null
+              const variacao = p?.variacaoPercent ?? null
+              const temDados = total !== null && total > 0
+              return (
+                <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Pacientes Novos</span>
+                    <div className="h-9 w-9 bg-[var(--primary-subtle)] text-[var(--chart-1)] border border-[var(--primary)]/30 rounded-2xl flex items-center justify-center shrink-0">
+                      <Users size={16} />
                     </div>
                   </div>
-                  <SparklineCurve color="#0F6E7A" trend="up" />
-                </div>
-              </div>
-            )}
 
-            {/* Taxa de Comparecimento */}
-            {profile?.role !== 'financeiro' && (
-              <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento border border-[var(--border)] flex flex-col justify-between relative overflow-hidden group">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Comparecimento</span>
-                  <div className="h-10 w-10 bg-[var(--bg-base)] text-[var(--primary)] border border-[var(--border)] rounded-2xl flex items-center justify-center shrink-0">
-                    <Activity size={18} />
-                  </div>
+                  {carregando ? (
+                    <div className="h-9 w-16 rounded-xl bg-[var(--bg-base)] animate-pulse" />
+                  ) : temDados ? (
+                    <>
+                      <span className="text-3xl font-black text-[var(--text-primary)] tracking-tight leading-none">
+                        {total}
+                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {variacao !== null ? (
+                          <span
+                            className={`text-xs font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${
+                              variacao >= 0
+                                ? 'text-[var(--success)] bg-[var(--success-bg)] border-[var(--success)]/30'
+                                : 'text-[var(--error)] bg-[var(--error-bg)] border-[var(--error)]/30'
+                            }`}
+                          >
+                            {variacao >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                            {variacao >= 0 ? '+' : ''}{variacao}%
+                          </span>
+                        ) : (
+                          <span className="text-xs font-bold text-[var(--success)] bg-[var(--success-bg)] border border-[var(--success)]/30 px-2 py-0.5 rounded-lg">
+                            novo
+                          </span>
+                        )}
+                        <span className="text-xs font-semibold text-[var(--text-muted)]">vs. mês anterior</span>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] font-medium mt-auto pt-2 border-t border-[var(--border)]/60">
+                        Cadastrados no período selecionado
+                      </p>
+                    </>
+                  ) : (
+                    <div className="flex flex-col gap-1 mt-auto">
+                      <span className="text-2xl font-black text-[var(--text-muted)]">—</span>
+                      <p className="text-xs text-[var(--text-muted)] font-medium">Nenhum paciente novo no período.</p>
+                      <Link href="/pacientes" className="text-xs font-bold text-[var(--primary)] hover:underline flex items-center gap-0.5 mt-1">
+                        Cadastrar paciente <ArrowUpRight size={12} />
+                      </Link>
+                    </div>
+                  )}
                 </div>
-                <div className="mt-auto">
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-3xl font-black text-[var(--text-primary)] tracking-tight">
-                      {carregando ? '...' : `${metrics?.taxaComparecimento || 0}%`}
-                    </span>
-                    <span className="text-xs font-bold text-[var(--warning)] bg-[var(--warning-bg)] px-2 py-0.5 rounded-md border border-[var(--warning)]/30">
-                      Taxa Mensal
-                    </span>
-                  </div>
-                  <div className="w-full bg-[var(--bg-base)] h-2 rounded-full overflow-hidden mt-3">
-                    <div className="bg-[var(--warning)] h-full transition-all duration-500" style={{ width: `${metrics?.taxaComparecimento || 0}%` }} />
-                  </div>
-                </div>
-              </div>
-            )}
+              )
+            })()}
 
           </div>
         </section>
