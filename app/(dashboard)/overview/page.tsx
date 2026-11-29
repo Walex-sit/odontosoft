@@ -8,14 +8,13 @@ import {
   Clock, CheckCircle2, Circle, Banknote, Plus,
 } from 'lucide-react'
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid,
+  XAxis, YAxis, CartesianGrid,
   Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell,
 } from 'recharts'
 import {
   fetchDashboardMetrics,
   fetchDashboardCharts,
   fetchDashboardAlerts,
-  fetchDashboardComplement,
   type AgendamentoDia,
   type EstoqueCritico,
   type DespesaVencida,
@@ -24,6 +23,10 @@ import {
   fetchDashboardKpis,
   type DashboardKpisResult,
 } from '@/app/actions/dashboard-kpis'
+import {
+  fetchReceitaDespesa6Meses,
+  type ReceitaDespesa6MesesData,
+} from '@/app/actions/dashboard-receita-despesa'
 import { useAuth } from '@/app/components/RequireAuth'
 import { useClinica } from '@/app/contexts/ClinicaContext'
 import Link from 'next/link'
@@ -203,13 +206,13 @@ export default function DashboardOverview() {
   const [mesSelecionado, setMesSelecionado] = useState(mesAtualStr)
   const [metrics, setMetrics] = useState<any>(null)
   const [kpis, setKpis] = useState<DashboardKpisResult | null>(null)
+  const [receitaDespesa, setReceitaDespesa] = useState<ReceitaDespesa6MesesData | null>(null)
   const [charts, setCharts] = useState<any>(null)
   const [alerts, setAlerts] = useState<{
     agendamentosDia: AgendamentoDia[]
     estoqueCritico: EstoqueCritico[]
     despesasVencidas: DespesaVencida[]
   } | null>(null)
-  const [complement, setComplement] = useState<{ despesasMes: number; saldoLiquido: number } | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [carregandoAlerts, setCarregandoAlerts] = useState(true)
 
@@ -278,16 +281,18 @@ export default function DashboardOverview() {
   async function loadData(valorMes: string) {
     setCarregando(true)
     const [ano, mes] = valorMes.split('-').map(Number)
-    const [m, c, comp, k] = await Promise.all([
+    const [m, c, k, rd] = await Promise.all([
       fetchDashboardMetrics(ano, mes - 1),
       fetchDashboardCharts(),
-      fetchDashboardComplement(ano, mes - 1),
       fetchDashboardKpis(ano, mes - 1),
+      isFinanceiroOrAdmin
+        ? fetchReceitaDespesa6Meses(ano, mes - 1)
+        : Promise.resolve({ success: false, data: undefined }),
     ])
     if (m.success) setMetrics(m.data)
     if (c.success) setCharts(c.data)
-    if (comp.success) setComplement(comp.data)
     setKpis(k.success ? k : null)
+    setReceitaDespesa(rd.success && rd.data ? rd.data : null)
     setCarregando(false)
   }
 
@@ -298,12 +303,8 @@ export default function DashboardOverview() {
     setCarregandoAlerts(false)
   }
 
-  useEffect(() => { loadData(mesSelecionado) }, [mesSelecionado])
+  useEffect(() => { loadData(mesSelecionado) }, [mesSelecionado, isFinanceiroOrAdmin])
   useEffect(() => { loadAlerts() }, [])
-
-  const saldoLiquido = metrics && complement
-    ? metrics.faturamentoMensal - complement.despesasMes
-    : null
 
   async function abrirNovaConsulta() {
     setNovaConsultaOpen(true)
@@ -787,60 +788,141 @@ export default function DashboardOverview() {
         {/* ════════════════════════════════════════════════════════════════════
             SEÇÃO 3 — ANÁLISES FINANCEIRAS E OPERACIONAIS
         ════════════════════════════════════════════════════════════════════ */}
-        {charts && (
+        {(charts || isFinanceiroOrAdmin) && (
           <section aria-label="Análises Financeiras e Operacionais">
             <SectionHeader title="Análises Financeiras e Operacionais" />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
 
-              {/* Fluxo de Caixa */}
+              {/* Receita × Despesa (6 meses) — exclusivo para financeiro/admin */}
               {isFinanceiroOrAdmin && (
-                <div className={`${profile?.role === 'financeiro' ? 'lg:col-span-12' : 'lg:col-span-7'} bg-[var(--bg-surface)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 shadow-bento`}>
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
+                <div className={`${profile?.role === 'financeiro' ? 'lg:col-span-12' : 'lg:col-span-7'} bg-[var(--bg-surface)] border border-[var(--border)] rounded-3xl p-5 sm:p-8 shadow-bento flex flex-col min-w-0`}>
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-5">
                     <div>
-                      <h3 className="text-lg font-black text-[var(--text-primary)] tracking-tight">Fluxo de Caixa Mensal</h3>
-                      <p className="text-xs sm:text-sm font-semibold text-[var(--text-muted)] mt-0.5">Receitas consolidadas dos últimos 7 meses</p>
+                      <h3 className="text-lg font-black text-[var(--text-primary)] tracking-tight">
+                        Receita × Despesa (6 meses)
+                      </h3>
+                      <p className="text-xs sm:text-sm font-semibold text-[var(--text-muted)] mt-0.5">
+                        Últimos 6 meses até o período selecionado · fuso America/Sao_Paulo
+                      </p>
                     </div>
-                    <div className="flex flex-col items-end gap-2 shrink-0">
-                      <div className="flex items-center gap-3 text-xs font-bold">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500" />Receitas
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60">
-                          <span className="w-2 h-2 rounded-full bg-rose-500" />Despesas
-                        </span>
-                      </div>
-                      {/* Saldo complementar no gráfico */}
-                      {saldoLiquido !== null && !carregando && (
-                        <div className="text-xs font-semibold text-[var(--text-muted)]">
-                          Saldo líquido:{' '}
-                          <span className={`font-black ${saldoLiquido >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                            {formatCurrency(saldoLiquido)}
-                          </span>
+                  </div>
+
+                  {/* Legenda explicando a base de cada série */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5">
+                    <div className="flex items-start gap-2.5 px-3 py-2 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">
+                      <span
+                        className="w-3 h-3 rounded-sm shrink-0 mt-0.5"
+                        style={{ backgroundColor: 'var(--chart-1)' }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-[var(--text-primary)]">
+                          Receitas {receitaDespesa && !carregando ? `· ${formatCurrency(receitaDespesa.totalReceitas6m)}` : ''}
                         </div>
-                      )}
+                        <p className="text-xs text-[var(--text-muted)] font-medium">
+                          Receitas pagas (lançamento) + procedimentos realizados
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-2.5 px-3 py-2 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">
+                      <span
+                        className="w-3 h-3 rounded-sm shrink-0 mt-0.5"
+                        style={{ backgroundColor: 'var(--chart-2)' }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-[var(--text-primary)]">
+                          Despesas {receitaDespesa && !carregando ? `· ${formatCurrency(receitaDespesa.totalDespesas6m)}` : ''}
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)] font-medium">
+                          Despesas pagas por data de pagamento (fallback vencimento)
+                        </p>
+                      </div>
                     </div>
                   </div>
-                  <div className="h-80 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={charts.cashFlow} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis dataKey="name" stroke="var(--text-secondary)" fontSize={12} tickLine={false} axisLine={false} />
-                        <YAxis stroke="var(--text-secondary)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `R$${value / 1000}k`} />
-                        <RechartsTooltip
-                          contentStyle={{ borderRadius: '14px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
-                          formatter={(value: any) => [formatCurrency(value as number), '']}
-                        />
-                        <Line type="monotone" dataKey="receitas" stroke="#266D44" strokeWidth={3.5} dot={{ r: 4, strokeWidth: 2, fill: '#266D44' }} activeDot={{ r: 7 }} name="Receitas" />
-                        <Line type="monotone" dataKey="despesas" stroke="#C0392B" strokeWidth={3.5} dot={{ r: 4, strokeWidth: 2, fill: '#C0392B' }} activeDot={{ r: 7 }} name="Despesas" />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
+
+                  {carregando ? (
+                    <div className="h-72 sm:h-80 w-full rounded-2xl bg-[var(--bg-base)] animate-pulse" />
+                  ) : !receitaDespesa || !receitaDespesa.hasAnyData ? (
+                    <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center text-center p-6 rounded-2xl bg-[var(--bg-base)] border border-dashed border-[var(--border)] gap-2">
+                      <Banknote size={24} className="text-[var(--text-muted)]" />
+                      <p className="text-sm font-bold text-[var(--text-primary)]">
+                        Nenhuma receita ou despesa paga nos últimos 6 meses
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)] max-w-sm">
+                        Registre ou quite lançamentos financeiros para acompanhar a evolução mensal da clínica.
+                      </p>
+                      <Link
+                        href="/financeiro"
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline"
+                      >
+                        Registrar lançamento no Financeiro <ArrowUpRight size={12} />
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="h-72 sm:h-80 w-full min-w-0">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={receitaDespesa.series}
+                          margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                          <XAxis
+                            dataKey="label"
+                            stroke="var(--text-secondary)"
+                            fontSize={12}
+                            tickLine={false}
+                            axisLine={false}
+                          />
+                          <YAxis
+                            stroke="var(--text-secondary)"
+                            fontSize={12}
+                            tickLine={false}
+                            axisLine={false}
+                            width={68}
+                            tickFormatter={(value: number) =>
+                              value >= 1000
+                                ? `R$ ${(value / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k`
+                                : `R$ ${value}`
+                            }
+                          />
+                          <RechartsTooltip
+                            cursor={{ fill: 'var(--bg-hover)' }}
+                            contentStyle={{
+                              borderRadius: '14px',
+                              backgroundColor: 'var(--bg-surface)',
+                              border: '1px solid var(--border)',
+                              color: 'var(--text-primary)',
+                              fontSize: '12px',
+                            }}
+                            formatter={(value: unknown, name: unknown) => [
+                              formatCurrency(Number(value) || 0),
+                              String(name ?? ''),
+                            ]}
+                          />
+                          <Bar
+                            dataKey="receitas"
+                            name="Receitas"
+                            fill="var(--chart-1)"
+                            radius={[6, 6, 0, 0]}
+                          />
+                          <Bar
+                            dataKey="despesas"
+                            name="Despesas"
+                            fill="var(--chart-2)"
+                            radius={[6, 6, 0, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </div>
               )}
 
               {/* Atendimentos por dentista */}
-              {profile?.role !== 'financeiro' && (
+              {charts && profile?.role !== 'financeiro' && (
                 <>
                   <div className={`${isFinanceiroOrAdmin ? 'lg:col-span-5' : 'lg:col-span-12'} bg-[var(--bg-surface)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 shadow-bento flex flex-col justify-between`}>
                     <div className="mb-4">
