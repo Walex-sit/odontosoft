@@ -40,6 +40,9 @@ const PUBLIC_PATHS = [
 // Rotas de API e sistema que nunca devem ser bloqueadas
 const SYSTEM_PATH_PREFIXES = ['/api/', '/_next/', '/favicon']
 
+// Emite o aviso de OWNER_EMAIL ausente no máximo uma vez por processo
+let warnedMissingOwnerEmail = false
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
@@ -151,7 +154,8 @@ export async function proxy(request: NextRequest) {
       // Auditoria R-004 (Etapa 4): fallback 'testealex@gmail.com' removido.
       const configuredOwnerEmail = process.env.OWNER_EMAIL || process.env.SUPERADMIN_EMAIL || null
 
-      if (!configuredOwnerEmail) {
+      if (!configuredOwnerEmail && !warnedMissingOwnerEmail) {
+        warnedMissingOwnerEmail = true
         // Variável não configurada: acesso especial determinado apenas pelo banco.
         // Não registrar o email ausente em logs para evitar exposição de config.
         console.warn('[proxy] OWNER_EMAIL não configurado. Acesso vitalício determinado exclusivamente por is_lifetime/role no banco.')
