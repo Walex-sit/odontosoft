@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from './RequireAuth'
 import { supabase } from '../lib/supabaseClient'
-import { logAction } from '../lib/logger'
+import { logAuthAction } from '@/app/actions/audit'
 import { 
   Search, 
   Bell, 
@@ -13,7 +13,23 @@ import {
   LayoutGrid, 
   HeadphonesIcon,
   LogOut,
+  User,
+  KeyRound,
+  ShieldCheck,
+  ChevronDown,
+  Calculator,
+  FileBadge,
+  FileText,
+  ClipboardPlus,
+  Percent,
+  ArrowLeft,
+  Building2,
+  Sun,
+  Moon,
 } from 'lucide-react'
+import { useTheme } from 'next-themes'
+import { exitClinicContextAction } from '@/app/actions/admin-global'
+import { BrandMark } from './BrandLogo'
 import { toast } from 'sonner'
 import NotificacoesDropdown, { NotificationItem } from './NotificacoesDropdown'
 import TarefasSlideOver from './TarefasSlideOver'
@@ -31,33 +47,50 @@ import { useClinica } from '../contexts/ClinicaContext'
 // para manter o JSX limpo e facilitar futuras alterações.
 
 /** Perfis que enxergam o botão "Ferramentas" na Topbar */
-const ROLES_WITH_TOOLS: UserRole[] = ['admin', 'dentista', 'recepcao', 'financeiro']
-
-/** Perfis que enxergam a seção "Ferramentas Clínicas" */
-const ROLES_CLINICAL_TOOLS: UserRole[] = ['admin', 'dentista', 'recepcao']
+const ROLES_WITH_TOOLS: UserRole[] = ['admin', 'admin_clinica', 'dentista', 'recepcao', 'financeiro']
 
 /** Perfis que enxergam Receituário e Atestado (atos estritamente médicos) */
-const ROLES_MEDICAL_DOCS: UserRole[] = ['admin', 'dentista']
+const ROLES_MEDICAL_DOCS: UserRole[] = ['admin', 'admin_clinica', 'dentista']
 
-/** Perfis que enxergam Estoque e Planos de Tratamento */
-const ROLES_ADVANCED_MODULES: UserRole[] = ['admin', 'dentista', 'recepcao']
+/** Perfis que enxergam Prontuários Eletrónicos */
+const ROLES_PRONTUARIOS: UserRole[] = ['super_admin', 'admin', 'admin_clinica', 'dentista']
 
-/** Perfis que enxergam a seção "Módulos Financeiros" */
-const ROLES_FINANCIAL_MODULES: UserRole[] = ['admin', 'financeiro']
+/** Perfis que enxergam Módulos Financeiros Avançados (Comissões) */
+const ROLES_FINANCIAL_MODULES: UserRole[] = ['super_admin', 'admin', 'admin_clinica', 'financeiro']
 
 /** Mapeamento de tipos de notificações permitidas por cargo (RBAC) */
 const NOTIFICATION_ROLES_MAP: Record<UserRole, NotificationItem['type'][]> = {
+  super_admin: ['financial', 'appointment', 'patient', 'lgpd', 'stock', 'system'],
   admin: ['financial', 'appointment', 'patient', 'lgpd', 'stock', 'system'],
+  admin_clinica: ['financial', 'appointment', 'patient', 'lgpd', 'stock', 'system'],
   financeiro: ['financial', 'system'],
   recepcao: ['appointment', 'patient', 'system'],
   dentista: ['appointment', 'patient', 'system'],
 }
 
-// ─── Links de navegação ────────────────────────────────────────────────────────
+// ─── Rótulos humanizados para os cargos ─────────────────────────────────────────
+const ROLE_LABELS: Record<UserRole, string> = {
+  super_admin: 'Super Admin',
+  admin: 'Administrador',
+  admin_clinica: 'Admin da Clínica',
+  dentista: 'Cirurgião-Dentista',
+  recepcao: 'Recepção',
+  financeiro: 'Financeiro',
+}
+
+function getInitials(name?: string | null): string {
+  if (!name || !name.trim()) return 'US'
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase()
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
+
+// ─── Links de navegação principal (Topo - Links Visíveis) ─────────────────────
 const navLinks: { name: string; path: string; allowedRoles: UserRole[] }[] = [
-  { name: 'Agenda',     path: '/agenda',     allowedRoles: ['admin', 'dentista', 'recepcao'] },
-  { name: 'Pacientes',  path: '/pacientes',  allowedRoles: ['admin', 'dentista', 'recepcao'] },
-  { name: 'Financeiro', path: '/financeiro', allowedRoles: ['admin', 'financeiro'] },
+  { name: 'Agenda',     path: '/agenda',     allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
+  { name: 'Pacientes',  path: '/pacientes',  allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
+  { name: 'Financeiro', path: '/financeiro', allowedRoles: ['admin', 'admin_clinica', 'financeiro'] },
+  { name: 'Estoque',    path: '/estoque',    allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
 ]
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -66,7 +99,8 @@ export default function Topbar() {
   const pathname = usePathname()
   const router = useRouter()
   const { profile, session } = useAuth()
-  const { clinica } = useClinica()
+  const { clinica, isSuperAdminContext, refreshClinica } = useClinica()
+  const { theme, setTheme } = useTheme()
   
   const [isDropdownOpen,   setIsDropdownOpen]   = useState(false)
   const [isUserMenuOpen,   setIsUserMenuOpen]   = useState(false)
@@ -77,6 +111,49 @@ export default function Topbar() {
   const [isAtestadoOpen,     setIsAtestadoOpen]     = useState(false)
   const [isSearchOpen,     setIsSearchOpen]     = useState(false)
   const [notifications,    setNotifications]    = useState<NotificationItem[]>([])
+
+  const userMenuRef = useRef<HTMLDivElement>(null)
+  const toolsMenuRef = useRef<HTMLDivElement>(null)
+
+  // Fechar menus ao clicar/tocar fora
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent | TouchEvent) {
+      const target = event.target as Node
+      if (userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setIsUserMenuOpen(false)
+      }
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(target)) {
+        setIsToolsOpen(false)
+      }
+    }
+    if (isUserMenuOpen || isToolsOpen) {
+      document.addEventListener('mousedown', handleClickOutside)
+      document.addEventListener('touchstart', handleClickOutside)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('touchstart', handleClickOutside)
+    }
+  }, [isUserMenuOpen, isToolsOpen])
+
+  // Fechar menus na troca de rota
+  useEffect(() => {
+    setIsToolsOpen(false)
+    setIsUserMenuOpen(false)
+    setIsDropdownOpen(false)
+  }, [pathname])
+
+  // Fechar menus ao pressionar Escape
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsUserMenuOpen(false)
+        setIsToolsOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   // Atalho de teclado para busca global
   useEffect(() => {
@@ -120,7 +197,7 @@ export default function Topbar() {
         }
 
         // 2. Alertas Financeiros (apenas admin e financeiro)
-        if (role === 'admin' || role === 'financeiro') {
+        if (role === 'admin' || role === 'admin_clinica' || role === 'financeiro') {
           const { count: despesasPendentesCount } = await supabase
             .from('despesas')
             .select('*', { count: 'exact', head: true })
@@ -157,7 +234,7 @@ export default function Topbar() {
         }
 
         // 3. Alertas de Agenda e Pacientes (admin, dentista, recepcao)
-        if (role === 'admin' || role === 'dentista' || role === 'recepcao') {
+        if (role === 'admin' || role === 'admin_clinica' || role === 'dentista' || role === 'recepcao') {
           notifs.push({
             id: 'notif-agenda-hoje',
             type: 'appointment',
@@ -179,8 +256,8 @@ export default function Topbar() {
           })
         }
 
-        // 4. Alertas de Gestão, LGPD e Estoque (exclusivo admin)
-        if (role === 'admin') {
+        // 4. Alertas de Gestão, LGPD e Estoque (exclusivo admin / gestores)
+        if (role === 'admin' || role === 'admin_clinica' || role === 'super_admin') {
           const { count: lgpdPendentesCount } = await supabase
             .from('pacientes')
             .select('id', { count: 'exact', head: true })
@@ -198,15 +275,39 @@ export default function Topbar() {
             })
           }
 
-          notifs.push({
-            id: 'notif-estoque-critico',
-            type: 'stock',
-            title: 'Alerta de Estoque Mínimo',
-            description: 'Itens de consumo clínico (anestésicos e luvas) estão próximos da margem de segurança.',
-            time: 'Hoje',
-            unread: true,
-            link: '/estoque',
-          })
+          // Consulta real na tabela estoque respeitando isolamento multi-tenant
+          const effectiveClinicaId = profile?.clinica_id || clinica?.id
+          let estoqueQuery = supabase
+            .from('estoque')
+            .select('id, nome, quantidade, minimo')
+
+          if (effectiveClinicaId) {
+            estoqueQuery = estoqueQuery.eq('clinica_id', effectiveClinicaId)
+          }
+
+          const { data: estoqueItens, error: estoqueError } = await estoqueQuery
+
+          if (!estoqueError && estoqueItens && estoqueItens.length > 0) {
+            const itensCriticos = estoqueItens.filter((item: any) => {
+              const qtd = Number(item.quantidade ?? 0)
+              const min = Number(item.minimo ?? 0)
+              return min > 0 && qtd <= min
+            })
+
+            if (itensCriticos.length > 0) {
+              const nomesAmostra = itensCriticos.slice(0, 2).map((i: any) => i.nome).join(', ')
+              const sufixoMais = itensCriticos.length > 2 ? ` e mais ${itensCriticos.length - 2} item(ns)` : ''
+              notifs.push({
+                id: 'notif-estoque-critico',
+                type: 'stock',
+                title: 'Alerta de Estoque Mínimo',
+                description: `${itensCriticos.length} ${itensCriticos.length === 1 ? 'item atingiu' : 'itens atingiram'} o estoque mínimo de segurança (${nomesAmostra}${sufixoMais}).`,
+                time: 'Hoje',
+                unread: true,
+                link: '/estoque',
+              })
+            }
+          }
         }
 
         setNotifications(notifs)
@@ -216,7 +317,7 @@ export default function Topbar() {
     }
 
     fetchNotifications()
-  }, [role])
+  }, [role, profile?.clinica_id, clinica?.id])
 
   // Notificações visíveis e badge filtrados estritamente por perfil (RBAC)
   const visibleNotifications = useMemo(() => {
@@ -240,29 +341,75 @@ export default function Topbar() {
   }
 
   async function logout() {
-    if (profile?.id) await logAction(profile.id, 'logout', 'auth')
+    try {
+      await exitClinicContextAction()
+    } catch {}
+    await logAuthAction('logout')
     await supabase.auth.signOut()
     router.push('/login')
   }
 
-  // ─── Flags de visibilidade derivadas do role ────────────────────────────────
-  const canSeeTools          = hasPermission(role, ROLES_WITH_TOOLS)
-  const canSeeClinicalTools  = hasPermission(role, ROLES_CLINICAL_TOOLS)
-  const canSeeMedicalDocs    = hasPermission(role, ROLES_MEDICAL_DOCS)
-  const canSeeAdvancedMods   = hasPermission(role, ROLES_ADVANCED_MODULES)
-  const canSeeFinancialMods  = hasPermission(role, ROLES_FINANCIAL_MODULES)
-  const isAdmin              = hasPermission(role, ['admin'])
+  // ─── Flags de visibilidade derivadas do role e contexto ──────────────────────
+  const isSuper              = profile?.role === 'super_admin'
+  const canSeeTools          = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_WITH_TOOLS)
+  const canSeeMedicalDocs    = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_MEDICAL_DOCS)
+  const canSeeProntuarios    = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_PRONTUARIOS)
+  const canSeeClinicalGroup  = canSeeProntuarios
+  const canSeeFinancialGroup = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_FINANCIAL_MODULES)
+  const isAdmin              = (isSuper && isSuperAdminContext) || hasPermission(role, ['admin', 'admin_clinica'])
+
+  const renderedNavLinks = useMemo(() => {
+    if (isSuper) {
+      if (isSuperAdminContext) {
+        return [
+          { name: 'Agenda', path: '/agenda' },
+          { name: 'Pacientes', path: '/pacientes' },
+          { name: 'Prontuários', path: '/prontuarios' },
+          { name: 'Financeiro', path: '/financeiro' },
+          { name: 'Estoque', path: '/estoque' },
+          { name: 'Configurações', path: '/configuracoes' },
+        ]
+      }
+      return [
+        { name: 'Painel Geral', path: '/admin' },
+        { name: 'Clínicas', path: '/admin/clinicas' },
+        { name: 'Usuários', path: '/admin/usuarios' },
+        { name: 'Assinaturas', path: '/admin/assinaturas' },
+      ]
+    }
+    return navLinks
+      .filter((link) => hasPermission(role, link.allowedRoles))
+      .map((link) => ({ name: link.name, path: link.path }))
+  }, [isSuper, isSuperAdminContext, role])
+
+  async function handleVoltarPainelGlobal() {
+    try {
+      const res = await exitClinicContextAction()
+      if (res.success) {
+        toast.success('Retornando ao Painel Administrativo Global.')
+        await refreshClinica()
+        router.push('/admin')
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao retornar ao painel global.')
+    }
+  }
 
   // ─────────────────────────────────────────────────────────────────────────────
 
   return (
-    <header className="h-16 w-full flex items-center justify-between px-6 z-50 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-700 shadow-sm shrink-0 transition-colors duration-200">
+    <header className="h-16 w-full flex items-center justify-between gap-2 px-3 sm:px-8 z-50 bg-[var(--bg-surface)] border-b border-[var(--border)] shrink-0 transition-colors duration-200">
       
       {/* ── Lado esquerdo: Logo + Nav ── */}
-      <div className="flex items-center gap-8">
-        <Link href="/overview" className="flex items-center gap-3">
+      <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+        <Link 
+          href={isSuper && !isSuperAdminContext ? '/admin' : '/overview'} 
+          prefetch={true} 
+          className="flex items-center gap-2.5 sm:gap-3 min-h-[44px] min-w-[44px] justify-center sm:justify-start active:scale-95 transition-transform shrink-0"
+          aria-label="Início"
+        >
           {clinica?.logo_url ? (
-            <div className="h-8 w-8 rounded-lg overflow-hidden flex items-center justify-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm shrink-0">
+            <div className="h-9 w-9 rounded-2xl overflow-hidden flex items-center justify-center bg-[var(--bg-surface)] border border-[var(--border)]/80  shadow-2xs shrink-0">
               <img
                 src={clinica.logo_url}
                 alt="Logo da clínica"
@@ -270,180 +417,236 @@ export default function Topbar() {
               />
             </div>
           ) : (
-            <div className="h-8 w-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm shrink-0">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-            </div>
+            <BrandMark size="md" />
           )}
-          <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate max-w-[200px]" title={clinica?.nome_exibido || clinica?.nome}>
-            {clinica?.nome_exibido || clinica?.nome}
-          </h1>
+          <div className="hidden sm:flex items-center gap-2 min-w-0">
+            <h1 
+              className="text-lg sm:text-xl font-black text-[var(--text-primary)] tracking-tight truncate max-w-[140px] sm:max-w-[220px] md:max-w-[300px]" 
+              title={isSuper && !isSuperAdminContext ? 'OdontoSoft Global' : (clinica?.nome_exibido?.trim() || clinica?.nome?.trim() || 'OdontoSoft')}
+            >
+              {isSuper && !isSuperAdminContext ? 'OdontoSoft' : (clinica?.nome_exibido?.trim() || clinica?.nome?.trim() || 'OdontoSoft')}
+            </h1>
+            {isSuper && !isSuperAdminContext && (
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 shrink-0">
+                Painel Global
+              </span>
+            )}
+          </div>
         </Link>
 
-        {/* Nav principal — filtrada por role */}
-        <nav className="hidden md:flex items-center gap-1">
-          {navLinks
-            .filter(link => hasPermission(role, link.allowedRoles))
-            .map(link => (
+        {/* Nav principal — filtrada por role e contexto */}
+        <nav className="hidden md:flex items-center gap-1.5 bg-[var(--bg-base)] p-1 rounded-2xl border border-[var(--border)]">
+          {renderedNavLinks.map(link => {
+            const isBaseMatch = link.path === '/admin'
+              ? pathname === '/admin'
+              : pathname === link.path || pathname.startsWith(link.path + '/') || pathname.startsWith('/dashboard' + link.path)
+            return (
               <Link 
                 key={link.name} 
                 href={link.path}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
-                  pathname.startsWith(link.path) 
-                    ? 'bg-white text-slate-900 shadow-sm' 
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                prefetch={true}
+                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all active:scale-95 ${
+                  isBaseMatch
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)]' 
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {link.name}
               </Link>
-            ))}
+            )
+          })}
         </nav>
       </div>
 
-      {/* ── Lado direito: Ferramentas + Suporte + Busca + Ações ── */}
-      <div className="flex items-center gap-3 shrink-0">
-        <div className="hidden lg:flex items-center gap-2 mr-2">
+      {/* ── Lado direito: Ferramentas Rápidas + Suporte + Busca + Ações + Perfil ── */}
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
 
-          {/* Botão Ferramentas — visível para todos os perfis com permissão */}
-          {canSeeTools && (
-            <div className="relative">
-              <button
-                onClick={() => setIsToolsOpen(!isToolsOpen)}
-                className="flex items-center gap-2 text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 px-3 py-2 rounded-xl text-sm font-bold transition-colors border border-slate-200"
-              >
-                <LayoutGrid className="h-4 w-4" /> Ferramentas
-              </button>
+        {/* ── Menu Dropdown: Utilitários Clínicos Rápidos ── */}
+        {canSeeTools && (
+          <div className="relative" ref={toolsMenuRef}>
+            <button
+              onClick={() => setIsToolsOpen(!isToolsOpen)}
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] min-w-[44px] px-2.5 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all border outline-none active:scale-[0.98] ${
+                isToolsOpen
+                  ? 'bg-[var(--bg-base)] border-[var(--border-medium)] text-[var(--primary)]'
+                  : 'bg-[var(--bg-base)] border-[var(--border)] hover:border-[var(--border-medium)] text-[var(--text-primary)]'
+              }`}
+              aria-expanded={isToolsOpen}
+              aria-haspopup="true"
+              aria-label="Abrir menu de ferramentas rápidas"
+            >
+              <LayoutGrid className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+              <span className="hidden md:inline">Ferramentas</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-200 shrink-0 ${
+                  isToolsOpen ? 'rotate-180 text-[var(--primary)]' : ''
+                }`}
+              />
+            </button>
 
-              {isToolsOpen && (
-                <div className="absolute right-0 top-full mt-2 w-60 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 py-2 z-50">
+            {isToolsOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40 bg-black/25 sm:hidden"
+                  aria-hidden="true"
+                  onClick={() => setIsToolsOpen(false)}
+                />
+                <div 
+                  className="fixed left-2 right-2 top-[72px] max-h-[calc(100dvh-5.5rem)] sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-84 sm:max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[var(--bg-surface)] rounded-3xl shadow-md border border-[var(--border)] py-2 z-50 animate-in fade-in-50 zoom-in-95 duration-150 origin-top-right divide-y divide-[var(--border)]"
+                  role="menu"
+                >
+                {/* ── GRUPO 1: UTILITÁRIOS RÁPIDOS ── */}
+                <div className="py-1 px-1.5 space-y-0.5">
+                  <div className="px-3 pt-2 pb-1">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                      Utilitários Rápidos
+                    </p>
+                  </div>
 
-                  {/* ── Seção: Ferramentas Clínicas ── */}
-                  {/* Visível para: admin, dentista, recepcao */}
-                  {canSeeClinicalTools && (
+                  {/* Calculadora */}
+                  <button
+                    onClick={() => { setIsCalculadoraOpen(prev => !prev); setIsToolsOpen(false) }}
+                    className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group text-left"
+                  >
+                    <div className="p-2 rounded-xl bg-[var(--bg-base)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors shrink-0">
+                      <Calculator className="h-4 w-4" />
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-[var(--text-primary)]">Calculadora</span>
+                      <span className="text-xs text-[var(--text-muted)] font-normal">Cálculos e conversões imediatas</span>
+                    </div>
+                  </button>
+
+                  {/* Receituário Rápido & Atestado Médico (atos médicos) */}
+                  {canSeeMedicalDocs && (
                     <>
-                      <p className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        Ferramentas Clínicas
-                      </p>
-
-                      {/* Calculadora — todos os perfis com acesso a ferramentas clínicas */}
                       <button
-                        onClick={() => { setIsCalculadoraOpen(true); setIsToolsOpen(false) }}
-                        className="w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium"
+                        onClick={() => { setIsReceituarioOpen(prev => !prev); setIsToolsOpen(false) }}
+                        className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]  hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group text-left"
                       >
-                        Calculadora
+                        <div className="p-2 rounded-xl bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] group-hover:bg-emerald-50 dark:group-hover:bg-emerald-950/50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors shrink-0">
+                          <FileText className="h-4 w-4" />
+                        </div>
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-[var(--text-primary)]">Receituário Rápido</span>
+                          <span className="text-xs text-[var(--text-muted)] font-normal">Emissão ágil com posologia</span>
+                        </div>
                       </button>
 
-                      {/* Receituário e Atestado — somente admin e dentista (atos médicos) */}
-                      {canSeeMedicalDocs && (
-                        <>
-                          <button
-                            onClick={() => { setIsReceituarioOpen(true); setIsToolsOpen(false) }}
-                            className="w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium"
-                          >
-                            Receituário Rápido
-                          </button>
-                          <button
-                            onClick={() => { setIsAtestadoOpen(true); setIsToolsOpen(false) }}
-                            className="w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium"
-                          >
-                            Atestado Médico
-                          </button>
-                        </>
-                      )}
-                    </>
-                  )}
-
-                  {/* ── Seção: Módulos Avançados ── */}
-                  {/* Visível para: admin, dentista, recepcao */}
-                  {canSeeAdvancedMods && (
-                    <>
-                      <div className="h-px bg-slate-100 dark:bg-slate-700 my-1" />
-                      <p className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        Módulos Avançados
-                      </p>
-                      <Link
-                        href="/estoque"
-                        onClick={() => setIsToolsOpen(false)}
-                        className="block w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium"
+                      <button
+                        onClick={() => { setIsAtestadoOpen(prev => !prev); setIsToolsOpen(false) }}
+                        className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group text-left"
                       >
-                        Gestão de Estoque
-                      </Link>
-                      <Link
-                        href="/planos-tratamento"
-                        onClick={() => setIsToolsOpen(false)}
-                        className="block w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium"
-                      >
-                        Planos de Tratamento
-                      </Link>
-                    </>
-                  )}
-
-                  {/* ── Seção: Módulos Financeiros ── */}
-                  {/* Visível para: admin, financeiro */}
-                  {canSeeFinancialMods && (
-                    <>
-                      {/* Separador só aparece quando há seções anteriores (admin enxerga tudo) */}
-                      {(canSeeClinicalTools || canSeeAdvancedMods) && (
-                        <div className="h-px bg-slate-100 dark:bg-slate-700 my-1" />
-                      )}
-                      <p className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        Módulos Financeiros
-                      </p>
-                      <Link
-                        href="/comissoes"
-                        onClick={() => setIsToolsOpen(false)}
-                        className="block w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium"
-                      >
-                        Controle de Comissões
-                      </Link>
-                      <Link
-                        href="/regua-cobranca"
-                        onClick={() => setIsToolsOpen(false)}
-                        className="block w-full text-left px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium"
-                      >
-                        Régua de Cobrança
-                      </Link>
+                        <div className="p-2 rounded-xl bg-[var(--bg-base)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors shrink-0">
+                          <FileBadge className="h-4 w-4" />
+                        </div>
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-[var(--text-primary)]">Atestado Odontológico</span>
+                          <span className="text-xs text-[var(--text-secondary)] font-normal">Declaração e afastamento legal</span>
+                        </div>
+                      </button>
                     </>
                   )}
                 </div>
-              )}
-            </div>
-          )}
 
-          <button
-            onClick={() => window.open('https://wa.me/5511999999999', '_blank')}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm"
-          >
-            <HeadphonesIcon className="h-4 w-4" /> Suporte
-          </button>
-        </div>
+                {/* ── GRUPO 2: MÓDULOS CLÍNICOS & GESTÃO ── */}
+                {canSeeProntuarios && (
+                  <div className="py-1 px-1.5 space-y-0.5">
+                    <div className="px-3 pt-2 pb-1">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+                        Módulos Clínicos & Gestão
+                      </p>
+                    </div>
 
-        {/* Busca global */}
+                    <Link
+                      href="/prontuarios"
+                      prefetch={true}
+                      onClick={() => setIsToolsOpen(false)}
+                      className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
+                    >
+                      <div className="p-2 rounded-xl bg-[var(--bg-base)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors shrink-0">
+                        <ClipboardPlus className="h-4 w-4" />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-[var(--text-primary)]">Prontuário Eletrônico</span>
+                        <span className="text-xs text-[var(--text-secondary)] font-normal">Histórico clínico e evoluções</span>
+                      </div>
+                    </Link>
+                  </div>
+                )}
+
+                {/* ── GRUPO 3: MÓDULOS FINANCEIROS & AVANÇADOS ── */}
+                {canSeeFinancialGroup && (
+                  <div className="py-1 px-1.5 space-y-0.5">
+                    <div className="px-3 pt-2 pb-1">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                        Módulos Financeiros & Avançados
+                      </p>
+                    </div>
+
+                    <Link
+                      href="/comissoes"
+                      prefetch={true}
+                      onClick={() => setIsToolsOpen(false)}
+                      className="flex items-center gap-3 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]  hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
+                    >
+                      <div className="p-2 rounded-xl bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] group-hover:bg-amber-50 dark:group-hover:bg-amber-950/50 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors shrink-0">
+                        <Percent className="h-4 w-4" />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-[var(--text-primary)]">Controle de Comissões</span>
+                        <span className="text-xs text-[var(--text-muted)] font-normal">Repasses e produção dos dentistas</span>
+                      </div>
+                    </Link>
+                  </div>
+                )}
+              </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ── Botão Suporte WhatsApp ── */}
         <button
-          onClick={() => setIsSearchOpen(true)}
-          className="flex items-center gap-3 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-slate-400 transition-colors hover:border-slate-300"
+          onClick={() => window.open('https://wa.me/5511999999999', '_blank')}
+          className="hidden xl:flex items-center gap-2 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all active:scale-[0.98]"
+          title="Falar com Suporte Técnico"
         >
-          <Search className="h-4 w-4" /> Buscar...
+          <HeadphonesIcon className="h-4 w-4" />
+          <span>Suporte</span>
         </button>
 
-        {/* Ícones de ação */}
-        <div className="flex items-center gap-1">
-          {/* Notificações — todos os perfis */}
+        {/* ── Busca global com atalho Kbd ── */}
+        <button
+          onClick={() => setIsSearchOpen(true)}
+          className="flex items-center justify-center gap-2.5 min-h-[44px] min-w-[44px] bg-[var(--bg-base)] border border-[var(--border)] px-2.5 sm:px-3.5 py-2 rounded-2xl text-[var(--text-secondary)] transition-all hover:bg-[var(--bg-hover)] hover:border-[var(--border-medium)] text-xs sm:text-sm font-medium group active:scale-[0.98]"
+          title="Buscar no sistema (⌘K ou Ctrl+K)"
+          aria-label="Buscar no sistema"
+        >
+          <Search className="h-4 w-4 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors" />
+          <span className="hidden sm:inline">Buscar...</span>
+          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-lg bg-[var(--border)] text-xs font-extrabold text-[var(--text-secondary)] border border-[var(--border-medium)] select-none">
+            ⌘K
+          </kbd>
+        </button>
+
+        {/* ── Cluster: Notificações + Alternância de Tema ── */}
+        <div className="flex items-center bg-[var(--bg-base)] p-0.5 sm:p-1 rounded-2xl border border-[var(--border)] gap-0.5">
+          {/* Notificações com badge */}
           <div className="relative">
             <button
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              className={`p-2 rounded-xl relative transition-colors ${
+              className={`min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 rounded-xl relative transition-all ${
                 isDropdownOpen
-                  ? 'bg-blue-50 text-blue-600 dark:bg-slate-800 dark:text-blue-400'
-                  : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? 'bg-[var(--primary-subtle)] text-[var(--primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
               }`}
               title="Notificações da Clínica"
               aria-label="Abrir notificações"
             >
-              <Bell className="h-5 w-5" />
+              <Bell className="h-4.5 w-4.5" />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-extrabold text-white shadow-sm ring-2 ring-white dark:ring-slate-900 animate-in zoom-in-50">
+                <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--error)] px-1 text-xs font-extrabold text-white ring-2 ring-[var(--bg-surface)] animate-in zoom-in-50">
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
@@ -458,51 +661,202 @@ export default function Topbar() {
             />
           </div>
 
-          {/* Engrenagem de Configurações — EXCLUSIVO para admin */}
-          {isAdmin && (
-            <Link
-              href="/configuracoes"
-              className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white rounded-xl transition-colors"
-              title="Configurações do Sistema"
-            >
-              <Settings className="h-5 w-5" />
-            </Link>
-          )}
-
-          <ThemeToggle />
+          {/* Alternância de tema claro/escuro (desktop/tablet; no celular fica no menu do avatar) */}
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
         </div>
 
-        {/* Menu do usuário */}
-        <div className="relative ml-2">
+        {/* Divisor vertical sutil */}
+        <div className="h-6 w-px bg-[var(--border)] mx-0.5 hidden sm:block" />
+
+        {/* Botão Contextual: Voltar ao Painel Global para Super Admin em contexto */}
+        {isSuper && isSuperAdminContext && (
+          <button
+            onClick={handleVoltarPainelGlobal}
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] text-xs font-bold transition-all active:scale-[0.98] cursor-pointer shrink-0"
+            title="Voltar ao Painel Administrativo Global"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Painel Global</span>
+          </button>
+        )}
+
+        {/* ── Bloco de Perfil do Usuário + Menu Dropdown Centralizado ── */}
+        <div className="relative ml-0.5 sm:ml-2 shrink-0" ref={userMenuRef}>
           <button
             onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-            className="flex items-center gap-2 p-1 pl-2 pr-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full transition-colors hover:border-slate-300"
+            className={`flex items-center justify-center gap-2.5 min-h-[44px] min-w-[44px] p-1 sm:pr-3 rounded-2xl transition-all border outline-none active:scale-[0.98] ${
+              isUserMenuOpen
+                ? 'bg-[var(--bg-base)] border-[var(--border-medium)]'
+                : 'bg-[var(--bg-base)] border-[var(--border)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-medium)]'
+            }`}
+            aria-expanded={isUserMenuOpen}
+            aria-haspopup="true"
+            aria-label="Menu de perfil do usuário"
           >
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              {profile?.nome?.substring(0, 2).toUpperCase() || 'US'}
-            </span>
+            {/* Avatar sem gradiente nem brilho, iniciais e status online */}
+            <div className="relative h-9 w-9 rounded-xl bg-[var(--primary-fill)] text-[var(--on-primary)] flex items-center justify-center font-extrabold text-xs shrink-0">
+              {getInitials(profile?.nome)}
+              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-[var(--bg-surface)]" />
+            </div>
+
+            {/* Informações do utilizador: Nome Completo + Cargo humanizado */}
+            <div className="hidden sm:flex flex-col text-left leading-tight pr-0.5">
+              <span className="text-xs font-bold text-[var(--text-primary)] truncate max-w-[130px] md:max-w-[170px]" title={profile?.nome?.trim() || 'Meu Perfil'}>
+                {profile?.nome?.trim() || 'Meu Perfil'}
+              </span>
+              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                {ROLE_LABELS[role] || 'Membro da Equipe'}
+              </span>
+            </div>
+
+            {/* Chevron animado */}
+            <ChevronDown
+              className={`hidden sm:block h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-200 shrink-0 ${
+                isUserMenuOpen ? 'rotate-180 text-[var(--primary)]' : ''
+              }`}
+            />
           </button>
 
+          {/* Dropdown / Popover Centralizado */}
           {isUserMenuOpen && (
-            <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 py-2 z-50">
-              {/* Configurações no menu do usuário — EXCLUSIVO para admin */}
-              {isAdmin && (
+            <div 
+              className="absolute right-0 top-full mt-2 w-72 bg-[var(--bg-surface)] rounded-3xl shadow-md border border-[var(--border)]/80  py-2.5 z-50 animate-in fade-in-50 zoom-in-95 duration-150 origin-top-right divide-y divide-[var(--border)]"
+              role="menu"
+            >
+              {/* Header do Menu com identificação completa */}
+              <div className="px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-2xl bg-[var(--primary-fill)] text-[var(--on-primary)] flex items-center justify-center font-black text-sm shrink-0">
+                    {getInitials(profile?.nome)}
+                  </div>
+                  <div className="flex flex-col min-w-0 flex-1">
+                    <p className="text-sm font-extrabold text-[var(--text-primary)] truncate" title={profile?.nome?.trim() || 'Usuário'}>
+                      {profile?.nome?.trim() || 'Usuário'}
+                    </p>
+                    <p className="text-xs font-medium text-[var(--text-muted)] truncate" title={session?.user?.email || ''}>
+                      {session?.user?.email || 'Acesso seguro'}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wide bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30">
+                    <ShieldCheck className="h-3 w-3" />
+                    {ROLE_LABELS[role] || 'Membro da Equipe'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Seção 1: Configurações Pessoais (Perfil, Senha e Credenciais) */}
+              <div className="py-1.5 px-1.5 space-y-0.5">
+                <p className="px-3 pt-1.5 pb-1 text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">
+                  Configurações Pessoais
+                </p>
                 <Link
-                  href="/configuracoes"
+                  href="/minha-conta"
+                  prefetch={true}
                   onClick={() => setIsUserMenuOpen(false)}
-                  className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium transition-colors"
+                  className="flex items-center gap-2.5 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]  hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
                 >
-                  <Settings className="h-4 w-4" />
-                  Configurações
+                  <div className="p-1 rounded-lg bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] group-hover:bg-[var(--primary-subtle)] dark:group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] dark:group-hover:text-[var(--primary)] transition-colors">
+                    <User className="h-4 w-4" />
+                  </div>
+                  <div className="flex flex-col text-left">
+                    <span className="font-semibold">Meu Perfil</span>
+                    <span className="text-xs text-[var(--text-muted)] font-normal">Alterar dados pessoais e identificação</span>
+                  </div>
                 </Link>
+
+                <Link
+                  href="/minha-conta"
+                  prefetch={true}
+                  onClick={() => setIsUserMenuOpen(false)}
+                  className="flex items-center gap-2.5 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]  hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
+                >
+                  <div className="p-1 rounded-lg bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] group-hover:bg-amber-50 dark:group-hover:bg-amber-950/50 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                    <KeyRound className="h-4 w-4" />
+                  </div>
+                  <div className="flex flex-col text-left">
+                    <span className="font-semibold">Segurança & Senha</span>
+                    <span className="text-xs text-[var(--text-muted)] font-normal">Modificar senha e acessos</span>
+                  </div>
+                </Link>
+
+                {/* Alternância de tema (no celular fica dentro do menu do avatar) */}
+                <button
+                  type="button"
+                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                  className="sm:hidden flex items-center gap-2.5 w-full min-h-[44px] px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
+                >
+                  <div className="p-1 rounded-lg bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors">
+                    {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  </div>
+                  <div className="flex flex-col text-left">
+                    <span className="font-semibold">Tema: {theme === 'dark' ? 'Escuro' : 'Claro'}</span>
+                    <span className="text-xs text-[var(--text-muted)] font-normal">Alternar aparência</span>
+                  </div>
+                </button>
+              </div>
+
+              {/* Seção 2: Administração da Clínica (Exclusivo para admin / admin_clinica) */}
+              {isAdmin && (
+                <div className="py-1.5 px-1.5 space-y-0.5">
+                  <p className="px-3 pt-1.5 pb-1 text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                    Administração da Clínica
+                  </p>
+                  <Link
+                    href="/configuracoes"
+                    prefetch={true}
+                    onClick={() => setIsUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 w-full px-3 py-2 text-xs sm:text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-xl font-medium transition-colors group"
+                  >
+                    <div className="p-1 rounded-lg bg-[var(--bg-base)] group-hover:bg-[var(--primary-subtle)] group-hover:text-[var(--primary)] transition-colors">
+                      <Settings className="h-4 w-4" />
+                    </div>
+                    <div className="flex flex-col text-left">
+                      <span className="font-semibold">Configurações do Sistema</span>
+                      <span className="text-xs text-[var(--text-secondary)] font-normal">Dados da clínica, logotipo e permissões</span>
+                    </div>
+                  </Link>
+                </div>
               )}
-              <button
-                onClick={logout}
-                className="flex items-center gap-2 w-full text-left px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-700 font-bold transition-colors"
-              >
-                <LogOut className="h-4 w-4" />
-                Sair
-              </button>
+
+              {/* Seção Super Admin: Painel Global da Plataforma */}
+              {isSuper && (
+                <div className="py-1.5 px-1.5 space-y-0.5">
+                  <p className="px-3 pt-1.5 pb-1 text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                    Administração Geral SaaS
+                  </p>
+                  <Link
+                    href="/admin"
+                    prefetch={true}
+                    onClick={() => setIsUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 w-full px-3 py-2 text-xs sm:text-sm text-[var(--primary)] hover:bg-[var(--primary-subtle)] rounded-xl font-bold transition-colors group"
+                  >
+                    <div className="p-1 rounded-lg bg-[var(--primary-subtle)] text-[var(--primary)] transition-colors">
+                      <ShieldCheck className="h-4 w-4" />
+                    </div>
+                    <div className="flex flex-col text-left">
+                      <span className="font-semibold">Painel Global</span>
+                      <span className="text-xs text-[var(--text-secondary)] font-normal">Clínicas, usuários e indicadores</span>
+                    </div>
+                  </Link>
+                </div>
+              )}
+
+              {/* Seção 3: Logout */}
+              <div className="py-1.5 px-1.5">
+                <button
+                  onClick={logout}
+                  className="flex items-center gap-2.5 w-full min-h-[44px] text-left px-3 py-2 text-xs sm:text-sm text-[var(--error)] hover:bg-[var(--error-bg)] rounded-xl font-bold transition-colors group"
+                >
+                  <div className="p-1 rounded-lg bg-[var(--error-bg)] transition-colors">
+                    <LogOut className="h-4 w-4" />
+                  </div>
+                  <span>Sair da Conta</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

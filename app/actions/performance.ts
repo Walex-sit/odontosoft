@@ -18,7 +18,7 @@ import { createServerClient } from '@/app/lib/supabase/server';
 // ---------------------------------------------------------------------------
 // Lista dentistas com totais de atendimentos e comissões (últimos N dias)
 // ---------------------------------------------------------------------------
-export interface DentistaComissao {
+interface DentistaComissao {
   id: string;
   nome: string;
   especialidade: string;
@@ -89,7 +89,7 @@ export async function fetchDentistasComComissoes(
 // Painel de Desempenho
 // ---------------------------------------------------------------------------
 
-export interface ProcedimentoDesempenho {
+interface ProcedimentoDesempenho {
   id: string;
   data_realizacao: string;
   valor_cobrado: number | null;
@@ -169,7 +169,7 @@ export async function fetchDentistPerformance(dentistaId: string, periodDays: nu
 // ---------------------------------------------------------------------------
 // Extrato de Comissões por Dentista (para modal no Financeiro)
 // ---------------------------------------------------------------------------
-export interface ExtratoItem {
+interface ExtratoItem {
   id: string;
   data_realizacao: string;
   procedimento_nome: string;
@@ -178,7 +178,7 @@ export interface ExtratoItem {
   comissao_gerada: number;
 }
 
-export interface ExtratoComissoes {
+interface ExtratoComissoes {
   totalFaturado: number;
   totalComissoes: number;
   procedimentos: ExtratoItem[];

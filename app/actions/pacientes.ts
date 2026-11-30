@@ -16,18 +16,18 @@
  */
 
 import { createServerClient } from '@/app/lib/supabase/server'
+import { supabaseAdmin } from '@/app/lib/supabase/admin'
 import { logAction, LogAction } from '@/app/lib/logger'
+import { requireActiveClinic, resolveAuthorizedClinicId } from '@/app/lib/auth-guards'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface Paciente {
+interface Paciente {
   id: string
   clinica_id: string | null
   nome: string
-  /** SHA-256 (hex) do CPF normalizado — usado para busca. Nunca expõe o CPF real. */
-  cpf_hash: string | null
-  /** CPF cifrado com AES-256. Decifrável apenas pelo banco via cpf_decrypt(). */
-  cpf_encrypted: string | null
+  /** CPF mascarado no formato ***.NNN.NNN-** para exibição segura na UI. */
+  cpf_mascarado: string | null
   /** Campo virtual de passagem para envio de CPF em texto puro no formulário */
   cpf_raw?: string | null
   rg: string | null
@@ -52,7 +52,7 @@ export interface Paciente {
   user_id: string | null
 }
 
-export interface ConformidadeConsentimento {
+interface ConformidadeConsentimento {
   paciente_id: string | null
   paciente_nome: string | null
   clinica_id: string | null
@@ -70,7 +70,7 @@ export interface ConformidadeConsentimento {
   registrado_em: string | null
 }
 
-export interface TermoPrivacidade {
+interface TermoPrivacidade {
   id: string
   clinica_id: string
   tipo: 'LGPD' | 'TCLE' | 'TCLE_MENOR'
@@ -115,6 +115,12 @@ export async function createPatient(payload: {
     return { success: false, error: 'Nome do paciente é obrigatório.' }
   }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
 
   // Verifica sessão — lança se não autenticado
@@ -138,13 +144,13 @@ export async function createPatient(payload: {
     return { success: false, error: error.message }
   }
 
-  // Log de auditoria — NUNCA logar o CPF real, apenas indicar se foi fornecido
+  // Log de auditoria — sem dados identificáveis (Tarefa 5): nem nome, nem e-mail, nem CPF
   const actorId = _userId ?? user.id
   await logAction(
     actorId,
     'criacao' as LogAction,
     'pacientes',
-    { nome: payload.nome, cpf_informado: !!payload.cpf_raw, lgpd_aceite: payload.lgpd_aceite, paciente_id: data.id },
+    { paciente_id: data.id, cpf_informado: !!payload.cpf_raw, lgpd_aceite: payload.lgpd_aceite },
     _userNome
   )
 
@@ -161,11 +167,11 @@ export async function fetchPatients(): Promise<ActionResult<Paciente[]>> {
     return { success: false, error: 'Não autorizado.' }
   }
 
-  // cpf_hash é retornado para permitir comparações (ex: verificar duplicatas)
-  // cpf_encrypted NÃO é retornado nas listagens — apenas em contextos autorizados
+  // cpf_mascarado é retornado para exibição na UI (formato ***.NNN.NNN-**)
+  // cpf_hash e cpf_encrypted NÃO são retornados nas listagens — apenas server-side quando necessário
   const { data, error } = await supabase
     .from('pacientes')
-    .select('id, clinica_id, nome, cpf_hash, rg, data_nascimento, genero, telefone, whatsapp, email, cep, rua, numero, bairro, cidade, endereco, convenio, lgpd_aceite, lgpd_aceite_em, created_at, user_id')
+    .select('id, clinica_id, nome, cpf_mascarado, rg, data_nascimento, genero, telefone, whatsapp, email, cep, rua, numero, bairro, cidade, endereco, convenio, lgpd_aceite, lgpd_aceite_em, created_at, user_id')
     .order('nome', { ascending: true })
 
   if (error) {
@@ -188,10 +194,11 @@ export async function getPatientById(id: string): Promise<ActionResult<Paciente>
     return { success: false, error: 'Não autorizado.' }
   }
 
-  // CORREÇÃO: Substituição de '*' pelas colunas explícitas para evitar erros de colunas antigas.
+  // CORREÇÃO T002: cpf_mascarado substituiu cpf_hash/cpf_encrypted na UI.
+  // cpf_hash e cpf_encrypted não descem para o cliente.
   const { data, error } = await supabase
     .from('pacientes')
-    .select('id, clinica_id, nome, cpf_hash, cpf_encrypted, rg, data_nascimento, genero, telefone, whatsapp, email, cep, rua, numero, bairro, cidade, endereco, convenio, lgpd_aceite, lgpd_aceite_em, created_at, user_id')
+    .select('id, clinica_id, nome, cpf_mascarado, rg, data_nascimento, genero, telefone, whatsapp, email, cep, rua, numero, bairro, cidade, endereco, convenio, lgpd_aceite, lgpd_aceite_em, created_at, user_id')
     .eq('id', id)
     .maybeSingle()
 
@@ -207,6 +214,46 @@ export async function getPatientById(id: string): Promise<ActionResult<Paciente>
   return { success: true, data: data as Paciente }
 }
 
+// ─── searchPatientByCpf ────────────────────────────────────────────────────
+
+/**
+ * Busca paciente por CPF utilizando o mecanismo HMAC seguro do banco (cpf_to_hash).
+ * O CPF real e o hash nunca são expostos ao cliente — retorna apenas Paciente com cpf_mascarado.
+ */
+export async function searchPatientByCpf(cpf: string): Promise<ActionResult<Paciente | null>> {
+  const cleanCpf = (cpf || '').replace(/\D/g, '')
+  if (cleanCpf.length !== 11) {
+    return { success: false, error: 'CPF inválido para busca (deve conter 11 dígitos).' }
+  }
+
+  const supabase = await createServerClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return { success: false, error: 'Não autorizado: sessão inválida.' }
+  }
+
+  // Gera o hash HMAC via RPC administrativa interna (cpf_to_hash só é acessível por service_role)
+  const { data: hash, error: hashErr } = await (supabaseAdmin.rpc as any)('cpf_to_hash', { p_cpf: cleanCpf })
+  if (hashErr || !hash) {
+    console.error('[pacientes.searchPatientByCpf] Erro ao calcular HMAC:', hashErr?.message)
+    return { success: false, error: 'Erro ao processar consulta de CPF.' }
+  }
+
+  // Consulta no Supabase respeitando as policies RLS do usuário conectado
+  const { data, error } = await supabase
+    .from('pacientes')
+    .select('id, clinica_id, nome, cpf_mascarado, rg, data_nascimento, genero, telefone, whatsapp, email, cep, rua, numero, bairro, cidade, endereco, convenio, lgpd_aceite, lgpd_aceite_em, created_at, user_id')
+    .eq('cpf_hash', hash)
+    .maybeSingle()
+
+  if (error) {
+    console.error('[pacientes.searchPatientByCpf] Erro na busca:', error.message)
+    return { success: false, error: error.message }
+  }
+
+  return { success: true, data: (data as Paciente) || null }
+}
+
 // ─── updatePatient ────────────────────────────────────────────────────────
 
 export async function updatePatient(
@@ -218,6 +265,12 @@ export async function updatePatient(
   const nome = (formData.get('nome') as string | null) ?? ''
   if (!nome.trim()) {
     return { success: false, error: 'Nome é obrigatório.' }
+  }
+
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
   }
 
   const supabase = await createServerClient()
@@ -298,6 +351,12 @@ export async function regularizarLgpd(
 ): Promise<{ success: boolean; error?: string }> {
   if (!id) return { success: false, error: 'ID do paciente não informado.' }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -341,6 +400,12 @@ export async function deletePatient(
 ): Promise<{ success: boolean; error?: string }> {
   if (!id) return { success: false, error: 'ID do paciente não informado.' }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -355,7 +420,7 @@ export async function deletePatient(
     .eq('id', user.id)
     .single()
 
-  if (!profile || profile.role !== 'admin') {
+  if (!profile || (profile.role !== 'admin' && profile.role !== 'admin_clinica')) {
     return { success: false, error: 'Apenas administradores podem excluir pacientes.' }
   }
 
@@ -403,16 +468,41 @@ export async function getConformidadeConsentimentos(
   return { success: true, data: (data ?? []) as ConformidadeConsentimento[] }
 }
 
-export async function getTermosPrivacidade(): Promise<ActionResult<TermoPrivacidade[]>> {
+export async function getTermosPrivacidade(targetClinicaId?: string): Promise<ActionResult<TermoPrivacidade[]>> {
   const supabase = await createServerClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado.' }
   }
 
+  // Resolver clinica_id de forma segura (Super Admin usa contexto do servidor)
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('clinica_id, role')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile) {
+    return { success: false, error: 'Perfil do usuário não encontrado.' }
+  }
+
+  const { clinicaId, error: resolveError } = await resolveAuthorizedClinicId(
+    supabase, { id: user.id }, profile, targetClinicaId
+  )
+
+  if (resolveError) {
+    return { success: false, error: resolveError }
+  }
+
+  // Se não há clínica vinculada (Super Admin sem contexto ativo), retorna lista vazia
+  if (!clinicaId) {
+    return { success: true, data: [] }
+  }
+
   const { data, error } = await supabase
     .from('termos_privacidade')
     .select('*')
+    .eq('clinica_id', clinicaId)
     .eq('ativo', true)
     .order('publicado_em', { ascending: false })
 
@@ -429,6 +519,7 @@ export async function getTermosPrivacidade(): Promise<ActionResult<TermoPrivacid
 export async function registrarConsentimento(payload: {
   paciente_id: string
   termo_id?: string
+  targetClinicaId?: string
   responsavel_tipo?: 'proprio_paciente' | 'pai_mae' | 'tutor_legal' | 'curador'
   responsavel_nome?: string | null
   meio?: 'eletronico_interno' | 'upload_legado' | 'email_confirmado' | 'whatsapp_confirmado'
@@ -440,31 +531,83 @@ export async function registrarConsentimento(payload: {
     return { success: false, error: 'ID do paciente não informado.' }
   }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado.' }
   }
 
+  // Resolver clinica_id de forma segura (Super Admin usa contexto do servidor)
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('clinica_id, role')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile) {
+    return { success: false, error: 'Perfil do usuário não encontrado.' }
+  }
+
+  const { clinicaId, error: resolveError } = await resolveAuthorizedClinicId(
+    supabase, { id: user.id }, profile, payload.targetClinicaId
+  )
+
+  if (resolveError) {
+    return { success: false, error: resolveError }
+  }
+
+  if (!clinicaId) {
+    return { success: false, error: 'Nenhuma clínica vinculada ou selecionada. Selecione uma clínica antes de registrar consentimentos.' }
+  }
+
+  // Validação estrita do paciente (garantir que pertence à mesma clínica autorizada)
+  const { data: pacienteCheck, error: pacError } = await supabase
+    .from('pacientes')
+    .select('id, clinica_id')
+    .eq('id', payload.paciente_id)
+    .maybeSingle()
+
+  if (pacError || !pacienteCheck) {
+    return { success: false, error: 'Paciente não encontrado.' }
+  }
+
+  if (pacienteCheck.clinica_id !== clinicaId) {
+    return { success: false, error: 'Acesso negado: Paciente pertence a outra clínica.' }
+  }
+
   let termoId = payload.termo_id
 
   if (!termoId) {
-    const termosRes = await getTermosPrivacidade()
+    const termosRes = await getTermosPrivacidade(payload.targetClinicaId)
     if (!termosRes.success || !termosRes.data.length) {
-      return { success: false, error: 'Nenhum termo de privacidade ativo encontrado para a clínica.' }
+      return { success: false, error: 'Nenhum termo de privacidade ativo encontrado para a clínica. O administrador deve cadastrar um termo antes de registrar consentimentos.' }
     }
     termoId = termosRes.data[0].id
   }
 
-  const { data: profile } = await supabase
-    .from('user_profiles')
-    .select('clinica_id')
-    .eq('id', user.id)
-    .single()
+  // Validação estrita do termo de referência (integridade multi-tenant e status ativo)
+  const { data: termoCheck, error: termoCheckError } = await supabase
+    .from('termos_privacidade')
+    .select('id, clinica_id, ativo')
+    .eq('id', termoId)
+    .maybeSingle()
 
-  const clinicaId = profile?.clinica_id
-  if (!clinicaId) {
-    return { success: false, error: 'Clínica não identificada no perfil do usuário.' }
+  if (termoCheckError || !termoCheck) {
+    return { success: false, error: 'Termo de privacidade informado não encontrado.' }
+  }
+
+  if (termoCheck.clinica_id !== clinicaId) {
+    return { success: false, error: 'Tentativa de utilizar termo de outra clínica não permitida.' }
+  }
+
+  if (!termoCheck.ativo) {
+    return { success: false, error: 'O termo de privacidade selecionado não está ativo.' }
   }
 
   // Se já existir consentimento ativo anterior para este termo/paciente, revoga antes para manter histórico limpo
@@ -564,6 +707,12 @@ export async function revogarConsentimento(
     return { success: false, error: 'ID do consentimento não informado.' }
   }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -626,6 +775,12 @@ export async function anonimizarPaciente(
     return { success: false, error: 'ID do paciente não informado.' }
   }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -639,7 +794,7 @@ export async function anonimizarPaciente(
     .eq('id', user.id)
     .single()
 
-  if (!profile || profile.role !== 'admin') {
+  if (!profile || (profile.role !== 'admin' && profile.role !== 'admin_clinica')) {
     return {
       success: false,
       error: 'Apenas administradores da clínica ou o DPO têm permissão para anonimizar pacientes.',

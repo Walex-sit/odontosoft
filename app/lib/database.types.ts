@@ -5,7 +5,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-export type UserRole = 'admin' | 'dentista' | 'recepcao' | 'financeiro'
+export type UserRole = 'admin' | 'admin_clinica' | 'dentista' | 'recepcao' | 'financeiro' | 'super_admin'
 
 export type Json =
   | string
@@ -36,6 +36,9 @@ export interface Database {
           cancelamento_em: string | null
           criado_em: string
           atualizado_em: string
+          trial_ends_at: string | null
+          stripe_last_event_at: string | null
+          stripe_subscription_created: string | null
         }
         Insert: {
           id?: string
@@ -54,6 +57,9 @@ export interface Database {
           cancelamento_em?: string | null
           criado_em?: string
           atualizado_em?: string
+          trial_ends_at?: string | null
+          stripe_last_event_at?: string | null
+          stripe_subscription_created?: string | null
         }
         Update: {
           id?: string
@@ -72,6 +78,9 @@ export interface Database {
           cancelamento_em?: string | null
           criado_em?: string
           atualizado_em?: string
+          trial_ends_at?: string | null
+          stripe_last_event_at?: string | null
+          stripe_subscription_created?: string | null
         }
         Relationships: []
       }
@@ -135,6 +144,7 @@ export interface Database {
           especialidade: string | null
           clinica_id: string | null
           created_at: string
+          is_lifetime: boolean
         }
         Insert: {
           id: string
@@ -144,6 +154,7 @@ export interface Database {
           especialidade?: string | null
           clinica_id?: string | null
           created_at?: string
+          is_lifetime?: boolean
         }
         Update: {
           id?: string
@@ -153,6 +164,7 @@ export interface Database {
           especialidade?: string | null
           clinica_id?: string | null
           created_at?: string
+          is_lifetime?: boolean
         }
         Relationships: []
       }
@@ -162,9 +174,10 @@ export interface Database {
           clinica_id: string | null
           user_id: string | null
           nome: string
-          cpf_hash: string
+          cpf_hash: string | null
           cpf_encrypted: string | null
           cpf_raw?: string | null
+          cpf_mascarado: string | null
           rg: string | null
           data_nascimento: string | null
           genero: string | null
@@ -216,9 +229,10 @@ export interface Database {
           clinica_id?: string | null
           user_id?: string | null
           nome: string
-          cpf_hash?: string
+          cpf_hash?: string | null
           cpf_encrypted?: string | null
           cpf_raw?: string | null
+          cpf_mascarado?: string | null
           rg?: string | null
           data_nascimento?: string | null
           genero?: string | null
@@ -269,9 +283,10 @@ export interface Database {
           clinica_id?: string | null
           user_id?: string | null
           nome?: string
-          cpf_hash?: string
+          cpf_hash?: string | null
           cpf_encrypted?: string | null
           cpf_raw?: string | null
+          cpf_mascarado?: string | null
           rg?: string | null
           data_nascimento?: string | null
           genero?: string | null
@@ -773,8 +788,8 @@ export interface Database {
           nome: string
           descricao: string | null
           quantidade: number | null
-          unidade: string | null
           minimo: number | null
+          unidade: string | null
           created_at: string
         }
         Insert: {
@@ -783,8 +798,8 @@ export interface Database {
           nome: string
           descricao?: string | null
           quantidade?: number | null
-          unidade?: string | null
           minimo?: number | null
+          unidade?: string | null
           created_at?: string
         }
         Update: {
@@ -793,8 +808,8 @@ export interface Database {
           nome?: string
           descricao?: string | null
           quantidade?: number | null
-          unidade?: string | null
           minimo?: number | null
+          unidade?: string | null
           created_at?: string
         }
         Relationships: []
@@ -1138,6 +1153,57 @@ export interface Database {
         }
         Relationships: []
       }
+      user_verification_codes: {
+        Row: {
+          id: string
+          email: string
+          code: string
+          created_at: string
+          expires_at: string
+          used: boolean
+          attempts: number
+        }
+        Insert: {
+          id?: string
+          email: string
+          code: string
+          created_at?: string
+          expires_at?: string
+          used?: boolean
+          attempts?: number
+        }
+        Update: {
+          id?: string
+          email?: string
+          code?: string
+          created_at?: string
+          expires_at?: string
+          used?: boolean
+          attempts?: number
+        }
+        Relationships: []
+      }
+      super_admin_clinic_contexts: {
+        Row: {
+          user_id: string
+          clinica_id: string
+          selected_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          clinica_id: string
+          selected_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          clinica_id?: string
+          selected_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       v_fluxo_caixa: {
@@ -1232,6 +1298,8 @@ export interface Database {
           p_stripe_customer_id?: string | null
           p_stripe_subscription_id?: string | null
           p_plano_preco_id?: string | null
+          p_subscription_created?: string | null
+          p_event_created?: string | null
         }
         Returns: string
       }

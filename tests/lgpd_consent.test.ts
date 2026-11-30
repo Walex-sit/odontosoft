@@ -14,7 +14,7 @@
 
 import { describe, it, expect } from 'vitest'
 import type { Database } from '../app/lib/database.types'
-import type { ConformidadeConsentimento, TermoPrivacidade } from '../app/actions/pacientes'
+import type { ConformidadeConsentimento, TermoPrivacidade } from '../app/lib/pacientes-types'
 
 describe('Conformidade LGPD & CFO — Consentimentos e Privacidade', () => {
   type TipoTermo = Database['public']['Enums']['tipo_termo']

@@ -11,7 +11,6 @@
  */
 
 import * as pacientesService from './pacientes'
-export type { Paciente, ConformidadeConsentimento, TermoPrivacidade } from './pacientes'
 
 export async function createPatient(
   payload: Parameters<typeof pacientesService.createPatient>[0]
@@ -25,6 +24,10 @@ export async function fetchPatients() {
 
 export async function getPatientById(id: string) {
   return pacientesService.getPatientById(id)
+}
+
+export async function searchPatientByCpf(cpf: string) {
+  return pacientesService.searchPatientByCpf(cpf)
 }
 
 export async function updatePatient(id: string, formData: FormData) {

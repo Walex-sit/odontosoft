@@ -14,11 +14,12 @@
  */
 
 import { createServerClient } from '@/app/lib/supabase/server'
+import { requireActiveClinic, resolveAuthorizedClinicId } from '@/app/lib/auth-guards'
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-export interface ClinicaSettings {
+interface ClinicaSettings {
   id: string
   nome: string
   cnpj: string | null
@@ -36,7 +37,7 @@ export interface ClinicaSettings {
 // ---------------------------------------------------------------------------
 // fetchClinicaSettings — busca as configurações da clínica do usuário logado
 // ---------------------------------------------------------------------------
-export async function fetchClinicaSettings(): Promise<{
+export async function fetchClinicaSettings(targetClinicaId?: string): Promise<{
   success: boolean
   data: ClinicaSettings | null
   error?: string
@@ -48,21 +49,40 @@ export async function fetchClinicaSettings(): Promise<{
       return { success: false, data: null, error: 'Não autorizado.' }
     }
 
-    // Busca o perfil para identificar a clinica_id
+    // Busca o perfil para identificar a clinica_id e role
     const { data: profile } = await supabase
       .from('user_profiles')
-      .select('clinica_id')
+      .select('clinica_id, role')
       .eq('id', user.id)
       .single()
 
-    const clinicaId = profile?.clinica_id
-
-    // Busca settings
-    let query = supabase.from('clinica_settings').select('*')
-    if (clinicaId) {
-      query = query.eq('clinica_id', clinicaId)
+    if (!profile) {
+      return { success: false, data: null, error: 'Perfil não encontrado.' }
     }
-    const { data: settingsData, error: settingsError } = await query.limit(1).maybeSingle()
+
+    // Resolução segura de clínica com validação de autorização contra IDOR
+    const { clinicaId, error: authClinicError } = await resolveAuthorizedClinicId(
+      supabase,
+      user,
+      profile,
+      targetClinicaId
+    )
+
+    if (authClinicError) {
+      return { success: false, data: null, error: authClinicError }
+    }
+
+    if (!clinicaId) {
+      return { success: true, data: null }
+    }
+
+    // Busca settings estritamente escopado pelo clinica_id
+    const { data: settingsData, error: settingsError } = await supabase
+      .from('clinica_settings')
+      .select('*')
+      .eq('clinica_id', clinicaId)
+      .limit(1)
+      .maybeSingle()
 
     if (settingsError) {
       console.error('[clinica] fetchClinicaSettings error:', settingsError.message)
@@ -130,11 +150,9 @@ export async function updateClinicaSettings(payload: {
   target_clinica_id?: string
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = await createServerClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Não autorizado.' }
-    }
+    let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
+    try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
+    const { supabase, user } = ctx
 
     // RBAC: apenas admin pode alterar configurações da clínica
     const { data: profile } = await supabase
@@ -143,7 +161,7 @@ export async function updateClinicaSettings(payload: {
       .eq('id', user.id)
       .single()
 
-    if (!profile || profile.role !== 'admin') {
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'admin_clinica')) {
       return { success: false, error: 'Apenas administradores podem alterar as configurações da clínica.' }
     }
 
@@ -178,7 +196,7 @@ export async function updateClinicaSettings(payload: {
       }
     }
 
-    // 2. Atualiza a tabela clinica_settings
+    // 2. Atualiza ou insere na tabela clinica_settings com isolamento estrito por clinica_id
     const updateSettingsPayload: {
       nome?: string
       cnpj?: string | null
@@ -195,14 +213,47 @@ export async function updateClinicaSettings(payload: {
       updated_at: new Date().toISOString(),
     }
 
-    const { error } = await supabase
-      .from('clinica_settings')
-      .update(updateSettingsPayload)
-      .eq('id', id)
+    if (targetClinicaId) {
+      const { data: existingSettings } = await supabase
+        .from('clinica_settings')
+        .select('id')
+        .eq('clinica_id', targetClinicaId)
+        .maybeSingle()
 
-    if (error) {
-      console.error('[clinica] updateClinicaSettings error:', error.message)
-      return { success: false, error: error.message }
+      if (existingSettings) {
+        const { error } = await supabase
+          .from('clinica_settings')
+          .update(updateSettingsPayload)
+          .eq('id', existingSettings.id)
+
+        if (error) {
+          console.error('[clinica] updateClinicaSettings error:', error.message)
+          return { success: false, error: error.message }
+        }
+      } else {
+        const { error } = await supabase
+          .from('clinica_settings')
+          .insert({
+            ...updateSettingsPayload,
+            clinica_id: targetClinicaId,
+            nome: fields.nome || 'Minha Clínica',
+          })
+
+        if (error) {
+          console.error('[clinica] insertClinicaSettings error:', error.message)
+          return { success: false, error: error.message }
+        }
+      }
+    } else {
+      const { error } = await supabase
+        .from('clinica_settings')
+        .update(updateSettingsPayload)
+        .eq('id', id)
+
+      if (error) {
+        console.error('[clinica] updateClinicaSettings error:', error.message)
+        return { success: false, error: error.message }
+      }
     }
 
     return { success: true }
@@ -222,11 +273,9 @@ export async function uploadClinicaLogo(formData: FormData): Promise<{
   error?: string
 }> {
   try {
-    const supabase = await createServerClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Não autorizado.' }
-    }
+    let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
+    try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
+    const { supabase, user } = ctx
 
     // RBAC e Isolamento Multi-Tenant: valida a clínica real do usuário logado e permissão de admin
     const { data: profile } = await supabase
@@ -235,7 +284,7 @@ export async function uploadClinicaLogo(formData: FormData): Promise<{
       .eq('id', user.id)
       .single()
 
-    if (!profile || profile.role !== 'admin' || !profile.clinica_id) {
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'admin_clinica') || !profile.clinica_id) {
       return { success: false, error: 'Apenas administradores podem alterar o logotipo da clínica.' }
     }
 
@@ -304,11 +353,9 @@ export async function removeClinicaLogo(clinicaId?: string): Promise<{
   error?: string
 }> {
   try {
-    const supabase = await createServerClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Não autorizado.' }
-    }
+    let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
+    try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
+    const { supabase, user } = ctx
 
     // RBAC e Isolamento Multi-Tenant: valida a clínica real do usuário logado e permissão de admin
     const { data: profile } = await supabase
@@ -317,7 +364,7 @@ export async function removeClinicaLogo(clinicaId?: string): Promise<{
       .eq('id', user.id)
       .single()
 
-    if (!profile || profile.role !== 'admin' || !profile.clinica_id) {
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'admin_clinica') || !profile.clinica_id) {
       return { success: false, error: 'Apenas administradores podem remover o logotipo da clínica.' }
     }
 
@@ -386,7 +433,8 @@ export async function completarOnboarding(payload: {
           telefone: payload.telefone?.trim() || null,
           endereco: payload.endereco?.trim() || null,
           plano: 'profissional',
-          status_assinatura: 'ativo',
+          status_assinatura: 'trial',
+          trial_ends_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
           ativo: true,
         }])
         .select('id')

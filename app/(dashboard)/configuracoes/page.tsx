@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useRef } from 'react'
 import {
-  Building2, Users, ShieldCheck, Cpu, Save, Sliders, Smartphone, Mail, Globe,
+  Building2, Users, ShieldCheck, Save, Sliders,
   UserPlus, Loader2, Pencil, Trash2, Percent, FileText, CheckCircle2, AlertTriangle,
-  Clock, Lock, ExternalLink, RefreshCw, Download, Upload, X, Camera,
+  Clock, Lock, ExternalLink, RefreshCw, Download, Upload, X, Camera, CreditCard, Sparkles, Check,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import ManageRolePermissionsModal, { Role } from '@/app/components/ManageRolePermissionsModal'
@@ -13,8 +13,11 @@ import EditUserModal from '@/app/components/EditUserModal'
 import { fetchTeamMembers, deleteUserAccount } from '@/app/actions/users'
 import CommissionModal from '@/app/components/CommissionModal'
 import { fetchCommissions } from '@/app/actions/commissions'
-import { fetchAuditLogs, fetchComplianceStats, AuditLog, ComplianceStats } from '@/app/actions/audit'
-import { fetchClinicaSettings, updateClinicaSettings, uploadClinicaLogo, removeClinicaLogo, ClinicaSettings } from '@/app/actions/clinica'
+import { fetchAuditLogs, fetchComplianceStats } from '@/app/actions/audit'
+import { fetchClinicaSettings, updateClinicaSettings, uploadClinicaLogo, removeClinicaLogo } from '@/app/actions/clinica'
+import { fetchClinicSubscription, upgradeOrChangePlan } from '@/app/actions/billing'
+import type { AuditLog, ComplianceStats, ClinicaSettings, ClinicSubscriptionData } from '@/app/lib/clinica-types'
+import { PLANOS_SAAS_CATALOG, formatPlanPriceBRL } from '@/app/lib/plans'
 import { useAuth } from '@/app/components/RequireAuth'
 import { useClinica } from '@/app/contexts/ClinicaContext'
 import Link from 'next/link'
@@ -23,18 +26,18 @@ import Image from 'next/image'
 // ─── Badge de ação colorido ──────────────────────────────────────────────────
 
 const ACTION_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-  criacao:    { bg: 'bg-emerald-50 border border-emerald-200', text: 'text-emerald-700', label: 'CRIAÇÃO' },
-  edicao:     { bg: 'bg-blue-50 border border-blue-200',       text: 'text-blue-700',    label: 'EDIÇÃO' },
-  exclusao:   { bg: 'bg-red-50 border border-red-200',         text: 'text-red-700',     label: 'EXCLUSÃO' },
-  financeiro: { bg: 'bg-amber-50 border border-amber-200',     text: 'text-amber-700',   label: 'FINANCEIRO' },
-  login:      { bg: 'bg-indigo-50 border border-indigo-200',   text: 'text-indigo-700',  label: 'LOGIN' },
-  logout:     { bg: 'bg-slate-100 border border-slate-200 dark:border-slate-700',    text: 'text-slate-600 dark:text-slate-300',   label: 'LOGOUT' },
+  criacao: { bg: 'bg-[var(--bg-surface)] border border-[var(--success)]/45', text: 'text-[var(--success)]', label: 'CRIAÇÃO' },
+  edicao: { bg: 'bg-[var(--bg-surface)] border border-[var(--primary)]/45', text: 'text-[var(--primary)]', label: 'EDIÇÃO' },
+  exclusao: { bg: 'bg-[var(--bg-surface)] border border-[var(--error)]/45', text: 'text-[var(--error)]', label: 'EXCLUSÃO' },
+  financeiro: { bg: 'bg-[var(--bg-surface)] border border-[var(--warning)]/45', text: 'text-[var(--warning)]', label: 'FINANCEIRO' },
+  login: { bg: 'bg-[var(--bg-surface)] border border-[var(--primary)]/45', text: 'text-[var(--primary)]', label: 'LOGIN' },
+  logout: { bg: 'bg-[var(--bg-surface)] border border-[var(--border)]', text: 'text-[var(--text-secondary)]', label: 'LOGOUT' },
 }
 
 function ActionBadge({ action }: { action: string }) {
-  const style = ACTION_STYLES[action] ?? { bg: 'bg-slate-100 border border-slate-200 dark:border-slate-700', text: 'text-slate-600 dark:text-slate-300', label: action.toUpperCase() }
+  const style = ACTION_STYLES[action] ?? { bg: 'bg-[var(--bg-surface)] border border-[var(--border)]', text: 'text-[var(--text-secondary)]', label: action.toUpperCase() }
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${style.bg} ${style.text}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${style.bg} ${style.text}`}>
       {style.label}
     </span>
   )
@@ -56,12 +59,12 @@ function MetricCard({
   color: string
 }) {
   return (
-    <div className={`p-5 rounded-2xl border bg-white dark:bg-slate-800 shadow-sm flex items-start gap-4 ${color}`}>
+    <div className={`p-5 rounded-2xl border bg-[var(--bg-surface)] shadow-sm flex items-start gap-4 ${color}`}>
       <div className="p-3 rounded-xl bg-current/10 shrink-0">{icon}</div>
       <div>
-        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">{label}</p>
-        <p className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 leading-none">{value}</p>
-        {sub && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{sub}</p>}
+        <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">{label}</p>
+        <p className="text-2xl font-extrabold text-[var(--text-primary)] leading-none">{value}</p>
+        {sub && <p className="text-xs text-[var(--text-muted)] mt-1">{sub}</p>}
       </div>
     </div>
   )
@@ -70,10 +73,24 @@ function MetricCard({
 // ─── Componente Principal ────────────────────────────────────────────────────
 
 export default function ConfiguracoesPage() {
-  const { profile } = useAuth()
+  const { profile, session, isSuperAdmin, isLifetime } = useAuth()
   const { clinica: ctxClinica, refreshClinica } = useClinica()
-  const [activeTab, setActiveTab] = useState<'perfil' | 'usuarios' | 'integracoes' | 'comissoes' | 'seguranca'>('perfil')
+  const [activeTab, setActiveTab] = useState<'perfil' | 'usuarios' | 'assinatura' | 'comissoes' | 'seguranca'>('perfil')
   const [salvando, setSalvando] = useState(false)
+
+  // ─── Assinatura & Planos SaaS ─────────────────────────────────────────────
+  const [subscriptionData, setSubscriptionData] = useState<ClinicSubscriptionData | null>(null)
+  const [isLoadingBilling, setIsLoadingBilling] = useState(false)
+  const [isChangingPlan, setIsChangingPlan] = useState<string | null>(null)
+
+  const isVitalicio = Boolean(
+    subscriptionData?.isLifetime ||
+    subscriptionData?.isSuperAdmin ||
+    isSuperAdmin ||
+    isLifetime ||
+    profile?.is_lifetime ||
+    profile?.role === 'super_admin'
+  )
 
   // ─── Perfil da Clínica (dados reais) ──────────────────────────────────────
   const [clinicaId, setClinicaId] = useState<string | null>(null)
@@ -121,12 +138,19 @@ export default function ConfiguracoesPage() {
   // ─── Loaders ──────────────────────────────────────────────────────────────
 
   const loadClinicaSettings = async () => {
+    const targetClinicaId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    if (!targetClinicaId) {
+      setClinicaId(null)
+      setIsLoadingPerfil(false)
+      return
+    }
+
     setIsLoadingPerfil(true)
     try {
-      const res = await fetchClinicaSettings()
+      const res = await fetchClinicaSettings(targetClinicaId)
       if (res.success && res.data) {
         const d = res.data
-        setClinicaId(d.id)
+        setClinicaId(d.clinica_id || d.id)
         setClinica({
           nome: d.nome ?? '',
           cnpj: d.cnpj ?? '',
@@ -143,6 +167,32 @@ export default function ConfiguracoesPage() {
       console.error('Erro ao carregar configurações da clínica:', e)
     } finally {
       setIsLoadingPerfil(false)
+    }
+  }
+
+  const loadBillingData = async () => {
+    const targetClinicaId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+
+    // Regra 4: Não executa consultas de assinatura se usuário não possuir clínica vinculada
+    // ou se Super Admin não tiver clínica selecionada no contexto
+    if (!targetClinicaId) {
+      setSubscriptionData(null)
+      setIsLoadingBilling(false)
+      return
+    }
+
+    setIsLoadingBilling(true)
+    try {
+      const res = await fetchClinicSubscription(targetClinicaId)
+      if (res.success && res.data) {
+        setSubscriptionData(res.data)
+      } else if (res.error) {
+        console.error('Falha ao carregar assinatura:', res.error)
+      }
+    } catch (e) {
+      console.error('Erro ao buscar dados de assinatura:', e)
+    } finally {
+      setIsLoadingBilling(false)
     }
   }
 
@@ -189,20 +239,65 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  // Carrega ao montar (aba perfil é a padrão)
-  useEffect(() => { loadClinicaSettings() }, [])
+  // Carrega configurações da clínica ao montar ou quando a clínica do contexto for resolvida
+  useEffect(() => {
+    const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    if (targetId) {
+      loadClinicaSettings()
+    } else {
+      setIsLoadingPerfil(false)
+    }
+  }, [profile?.clinica_id, isSuperAdmin, ctxClinica?.id])
 
   useEffect(() => {
-    if (activeTab === 'usuarios') loadTeamMembers()
-    else if (activeTab === 'comissoes') loadCommissions()
-    else if (activeTab === 'seguranca') loadSecurityData(filtroAction)
-  }, [activeTab])
+    if (activeTab === 'usuarios') {
+      loadTeamMembers()
+    } else if (activeTab === 'assinatura') {
+      const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+      if (targetId) {
+        loadBillingData()
+      } else {
+        setSubscriptionData(null)
+        setIsLoadingBilling(false)
+      }
+    } else if (activeTab === 'comissoes') {
+      loadCommissions()
+    } else if (activeTab === 'seguranca') {
+      loadSecurityData(filtroAction)
+    }
+  }, [activeTab, profile?.clinica_id, isSuperAdmin, ctxClinica?.id])
 
   useEffect(() => {
     if (activeTab === 'seguranca') loadSecurityData(filtroAction)
   }, [filtroAction])
 
   // ─── Handlers ──────────────────────────────────────────────────────────────
+
+  const handleChangePlan = async (novoPlano: 'essencial' | 'premium') => {
+    if (!subscriptionData?.podeGerenciar) {
+      toast.error('Apenas Administradores podem alterar o plano da clínica.')
+      return
+    }
+    if (subscriptionData.planoId === novoPlano) {
+      toast.info(`Sua clínica já está no Plano ${novoPlano === 'premium' ? 'Premium & Compliance' : 'Essencial'}.`)
+      return
+    }
+    setIsChangingPlan(novoPlano)
+    try {
+      const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+      const res = await upgradeOrChangePlan(novoPlano, targetId || undefined)
+      if (res.success) {
+        toast.success(res.message)
+        loadBillingData()
+      } else {
+        toast.info(res.message)
+      }
+    } catch {
+      toast.error('Erro inesperado ao alterar plano.')
+    } finally {
+      setIsChangingPlan(null)
+    }
+  }
 
   const handleEditUser = (member: { id: string; nome: string; email: string; role: string }) => {
     setEditingUser(member)
@@ -312,14 +407,6 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  // Estado de Integrações (mantido como mock por ora)
-  const [integracoes, setIntegracoes] = useState({
-    whatsapp: true,
-    nfe: false,
-    googleCalendar: true,
-    pagamentosPix: true
-  })
-
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
   const lgpdPercent = complianceStats && complianceStats.totalPacientes > 0
@@ -340,18 +427,18 @@ export default function ConfiguracoesPage() {
   // ─── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col w-full h-full bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 overflow-y-auto">
+    <div className="flex flex-col w-full h-full bg-[var(--bg-base)] dark:bg-[var(--bg-base)] text-[var(--text-primary)] overflow-y-auto">
       {/* Header */}
-      <header className="p-8 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shadow-sm shrink-0">
+      <header className="p-8 bg-[var(--bg-surface)] border-b border-[var(--border)]  shadow-sm shrink-0">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">Configurações do Sistema</h1>
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-1">Gerencie os dados da sua clínica, permissões de usuários e integrações</p>
+            <h1 className="text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">Configurações do Sistema</h1>
+            <p className="text-sm font-semibold text-[var(--text-muted)] mt-1">Gerencie os dados da sua clínica, permissões de usuários e integrações</p>
           </div>
           <button
             onClick={handleSalvar}
             disabled={salvando}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm transition-all shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 self-start md:self-auto disabled:opacity-50"
+            className="bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] px-6 py-2.5 rounded-xl font-bold text-sm transition-all  flex items-center justify-center gap-2 self-start md:self-auto disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
             {salvando ? 'Salvando...' : 'Salvar Alterações'}
@@ -359,28 +446,37 @@ export default function ConfiguracoesPage() {
         </div>
 
         {/* Abas */}
-        <div className="max-w-6xl mx-auto flex items-center gap-2 mt-8 border-b border-slate-100 pb-0.5 overflow-x-auto">
+        <div className="max-w-6xl mx-auto flex items-center gap-2 mt-8 border-b border-[var(--border)] pb-0.5 overflow-x-auto">
           {(
             [
-              { id: 'perfil',      label: 'Perfil da Clínica',      icon: <Building2 className="h-4 w-4" /> },
-              { id: 'usuarios',    label: 'Usuários e Permissões',   icon: <Users className="h-4 w-4" /> },
-              { id: 'comissoes',   label: 'Comissões',               icon: <Percent className="h-4 w-4" /> },
-              { id: 'integracoes', label: 'Integrações',             icon: <Cpu className="h-4 w-4" /> },
-              { id: 'seguranca',   label: 'Segurança',               icon: <ShieldCheck className="h-4 w-4" /> },
+              { id: 'perfil', label: 'Perfil da Clínica', icon: <Building2 className="h-4 w-4" /> },
+              { id: 'usuarios', label: 'Usuários e Permissões', icon: <Users className="h-4 w-4" /> },
+              { id: 'assinatura', label: 'Assinatura & Planos', icon: <CreditCard className="h-4 w-4" /> },
+              { id: 'comissoes', label: 'Comissões', icon: <Percent className="h-4 w-4" /> },
+              { id: 'seguranca', label: 'Segurança', icon: <ShieldCheck className="h-4 w-4" /> },
             ] as const
           ).map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-5 py-3 rounded-t-2xl font-bold text-sm transition-all border-b-2 whitespace-nowrap ${
-                activeTab === tab.id
-                  ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-slate-800'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 dark:bg-slate-950'
-              }`}
+              className={`flex items-center gap-2 px-5 py-3 rounded-t-2xl font-bold text-sm transition-all border-b-2 whitespace-nowrap ${activeTab === tab.id
+                ? 'border-[var(--primary)] text-[var(--primary)] bg-[var(--primary-subtle)]'
+                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] dark:bg-[var(--bg-base)]'
+                }`}
             >
               {tab.icon} {tab.label}
+              {tab.id === 'assinatura' && subscriptionData && (
+                <span className={`ml-1 text-xs font-extrabold px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border ${subscriptionData.status === 'ativo'
+                  ? 'text-[var(--success)] border-[var(--success)]/45'
+                  : subscriptionData.status === 'inadimplente'
+                    ? 'text-[var(--error)] border-[var(--error)]/45'
+                    : 'text-[var(--warning)] border-[var(--warning)]/45'
+                  }`}>
+                  {subscriptionData.status === 'trial' ? 'TRIAL' : subscriptionData.status === 'ativo' ? 'ATIVO' : 'PENDENTE'}
+                </span>
+              )}
               {tab.id === 'seguranca' && (
-                <span className="ml-1 bg-blue-100 text-blue-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">LGPD</span>
+                <span className="ml-1 bg-[var(--primary-subtle)] text-[var(--primary)] text-xs font-extrabold px-1.5 py-0.5 rounded-full">LGPD</span>
               )}
             </button>
           ))}
@@ -394,37 +490,67 @@ export default function ConfiguracoesPage() {
           <div className="space-y-6">
             {isLoadingPerfil ? (
               <div className="flex flex-col items-center justify-center py-24">
-                <Loader2 className="h-8 w-8 text-blue-600 animate-spin mb-3" />
-                <p className="text-sm text-slate-500 dark:text-slate-400 font-semibold">Carregando dados da clínica...</p>
+                <Loader2 className="h-8 w-8 text-[var(--primary)] animate-spin mb-3" />
+                <p className="text-sm text-[var(--text-muted)] font-semibold">Carregando dados da clínica...</p>
+              </div>
+            ) : isSuperAdmin && !ctxClinica?.id ? (
+              <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)] flex items-center justify-center mb-4">
+                  <Building2 className="h-6 w-6" />
+                </div>
+                <h3 className="text-base font-bold text-[var(--text-primary)] mb-1">
+                  Nenhuma clínica selecionada no contexto
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto mb-6 leading-relaxed">
+                  Como Super Admin Global, seu usuário opera sem vínculo fixo a uma clínica (<code className="text-xs bg-[var(--bg-base)] dark:bg-[var(--border)] px-1.5 py-0.5 rounded font-mono">clinica_id = NULL</code>). Para visualizar ou configurar os dados de uma unidade, selecione uma clínica no Painel Global.
+                </p>
+                <Link
+                  href="/admin/clinicas"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] text-xs font-bold transition-all shadow-sm"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> Ir para Gestão de Clínicas
+                </Link>
+              </div>
+            ) : !profile?.clinica_id ? (
+              <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
+                  <AlertTriangle className="h-6 w-6" />
+                </div>
+                <h3 className="text-base font-bold text-[var(--text-primary)] mb-1">
+                  Clínica não vinculada
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto leading-relaxed">
+                  Seu usuário não possui uma clínica vinculada no momento. Entre em contato com a administração da clínica ou com o suporte da plataforma para regularizar seu acesso.
+                </p>
               </div>
             ) : (
               <>
                 {/* ── Seção: Emblema / Logo ─────────────────────────────── */}
-                <div className="bg-white dark:bg-slate-800 p-8 rounded-[32px] border border-slate-200 dark:border-slate-700 shadow-sm">
-                  <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1">Emblema / Logo da Clínica</h3>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">A logo é exibida na barra superior para todos os usuários da clínica.</p>
+                <div className="bg-[var(--bg-surface)] p-8 rounded-[32px] border border-[var(--border)]  shadow-sm">
+                  <h3 className="text-lg font-bold text-[var(--text-primary)] mb-1">Emblema / Logo da Clínica</h3>
+                  <p className="text-sm text-[var(--text-muted)] mb-6">A logo é exibida na barra superior para todos os usuários da clínica.</p>
 
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
                     {/* Preview */}
                     <div className="relative shrink-0">
-                      <div className="h-28 w-28 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 flex items-center justify-center overflow-hidden">
+                      <div className="h-28 w-28 rounded-2xl border-2 border-dashed border-[var(--border)]  bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] flex items-center justify-center overflow-hidden">
                         {logoPreview ? (
                           <img src={logoPreview} alt="Preview da logo" className="h-full w-full object-contain p-2" />
                         ) : logoUrl ? (
                           <img src={logoUrl} alt="Logo da clínica" className="h-full w-full object-contain p-2" />
                         ) : (
-                          <div className="flex flex-col items-center gap-1 text-slate-400">
+                          <div className="flex flex-col items-center gap-1 text-[var(--text-muted)]">
                             <Camera className="h-8 w-8" />
-                            <span className="text-[10px] font-bold uppercase tracking-wider">Sem logo</span>
+                            <span className="text-xs font-bold uppercase tracking-wider">Sem logo</span>
                           </div>
                         )}
                       </div>
                       {/* Badge de estado */}
                       {logoPreview && (
-                        <span className="absolute -top-2 -right-2 bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">PENDENTE</span>
+                        <span className="absolute -top-2 -right-2 bg-amber-500 text-white text-xs font-extrabold px-2 py-0.5 rounded-full">PENDENTE</span>
                       )}
                       {logoUrl && !logoPreview && (
-                        <span className="absolute -top-2 -right-2 bg-emerald-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">ATIVO</span>
+                        <span className="absolute -top-2 -right-2 bg-emerald-500 text-white text-xs font-extrabold px-2 py-0.5 rounded-full">ATIVO</span>
                       )}
                     </div>
 
@@ -441,7 +567,7 @@ export default function ConfiguracoesPage() {
                         />
                         <button
                           onClick={() => logoInputRef.current?.click()}
-                          className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl text-sm font-bold transition-colors"
+                          className="flex items-center gap-2 px-4 py-2.5 bg-[var(--bg-base)] dark:bg-[var(--border)] hover:bg-[var(--border)] dark:hover:bg-[var(--border-medium)] text-[var(--text-secondary)] rounded-xl text-sm font-bold transition-colors"
                         >
                           <Upload className="h-4 w-4" />
                           {logoUrl || logoPreview ? 'Alterar Logo' : 'Selecionar Logo'}
@@ -452,7 +578,7 @@ export default function ConfiguracoesPage() {
                           <button
                             onClick={handleLogoUpload}
                             disabled={isUploadingLogo}
-                            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-sm font-bold transition-colors shadow-md shadow-blue-500/20"
+                            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] disabled:opacity-50 text-[var(--on-primary)] rounded-xl text-sm font-bold transition-colors "
                           >
                             {isUploadingLogo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                             {isUploadingLogo ? 'Enviando...' : 'Confirmar Upload'}
@@ -463,7 +589,7 @@ export default function ConfiguracoesPage() {
                         {logoPreview && (
                           <button
                             onClick={() => { setLogoPreview(null); setLogoFile(null) }}
-                            className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-700 hover:bg-red-50 dark:hover:bg-red-900/30 text-slate-500 hover:text-red-600 rounded-xl text-sm font-bold transition-colors"
+                            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--bg-base)] dark:bg-[var(--border)] hover:bg-red-50 dark:hover:bg-red-900/30 text-[var(--text-muted)] hover:text-red-600 rounded-xl text-sm font-bold transition-colors"
                           >
                             <X className="h-4 w-4" /> Cancelar
                           </button>
@@ -481,16 +607,16 @@ export default function ConfiguracoesPage() {
                           </button>
                         )}
                       </div>
-                      <p className="text-xs text-slate-400 font-medium">Formatos aceitos: PNG, JPG, WEBP, SVG · Tamanho máximo: 2 MB · Recomendado: 256×256 px ou maior</p>
+                      <p className="text-xs text-[var(--text-muted)] font-medium">Formatos aceitos: PNG, JPG, WEBP, SVG · Tamanho máximo: 2 MB · Recomendado: 256×256 px ou maior</p>
                     </div>
                   </div>
 
                   {/* ── Campo: Nome Exibido no Topo do Sistema ──────────── */}
-                  <div className="mt-6 pt-6 border-t border-slate-100 dark:border-slate-700">
-                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                  <div className="mt-6 pt-6 border-t border-[var(--border)]">
+                    <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">
                       Nome Exibido no Topo do Sistema
                     </label>
-                    <p className="text-xs text-slate-400 font-medium mb-3">
+                    <p className="text-xs text-[var(--text-muted)] font-medium mb-3">
                       Substitui a Razão Social na barra superior para todos os usuários.
                       Deixe em branco para usar a Razão Social automaticamente.
                     </p>
@@ -502,14 +628,14 @@ export default function ConfiguracoesPage() {
                         onChange={e => setNomeExibido(e.target.value)}
                         placeholder={clinica.nome || 'Ex.: Clínica Sorrisos'}
                         maxLength={80}
-                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all pr-20"
+                        className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all pr-20"
                       />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-300 select-none">
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-secondary)] select-none">
                         {nomeExibido.length}/80
                       </span>
                     </div>
                     {nomeExibido.trim() && (
-                      <p className="mt-2 text-xs font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                      <p className="mt-2 text-xs font-semibold text-[var(--primary)] flex items-center gap-1">
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                         </svg>
@@ -520,78 +646,78 @@ export default function ConfiguracoesPage() {
                 </div>
 
                 {/* ── Seção: Dados Cadastrais ───────────────────────────── */}
-                <div className="bg-white dark:bg-slate-800 p-8 rounded-[32px] border border-slate-200 dark:border-slate-700 shadow-sm space-y-6">
-                  <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-4 border-b border-slate-100 dark:border-slate-700 pb-3">Informações Cadastrais</h3>
+                <div className="bg-[var(--bg-surface)] p-8 rounded-[32px] border border-[var(--border)]  shadow-sm space-y-6">
+                  <h3 className="text-lg font-bold text-[var(--text-primary)] mb-4 border-b border-[var(--border)] pb-3">Informações Cadastrais</h3>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Razão Social / Nome da Clínica</label>
+                      <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Razão Social / Nome da Clínica</label>
                       <input
                         type="text"
                         value={clinica.nome}
                         onChange={e => setClinica(p => ({ ...p, nome: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">CNPJ</label>
+                      <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">CNPJ</label>
                       <input
                         type="text"
                         value={clinica.cnpj}
                         onChange={e => setClinica(p => ({ ...p, cnpj: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Telefone de Contato</label>
+                      <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Telefone de Contato</label>
                       <input
                         type="text"
                         value={clinica.telefone}
                         onChange={e => setClinica(p => ({ ...p, telefone: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">E-mail Comercial</label>
+                      <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">E-mail Comercial</label>
                       <input
                         type="email"
                         value={clinica.email}
                         onChange={e => setClinica(p => ({ ...p, email: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">CRO do Responsável Técnico</label>
+                      <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">CRO do Responsável Técnico</label>
                       <input
                         type="text"
                         value={clinica.croResponsavel}
                         onChange={e => setClinica(p => ({ ...p, croResponsavel: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Website</label>
+                      <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Website</label>
                       <input
                         type="text"
                         value={clinica.site}
                         onChange={e => setClinica(p => ({ ...p, site: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                       />
                     </div>
                   </div>
 
                   <div className="pt-4">
-                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Endereço Completo</label>
+                    <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Endereço Completo</label>
                     <input
                       type="text"
                       value={clinica.endereco}
                       onChange={e => setClinica(p => ({ ...p, endereco: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                      className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                     />
                   </div>
                 </div>
@@ -602,78 +728,78 @@ export default function ConfiguracoesPage() {
 
         {/* ABA 2: USUÁRIOS E PERMISSÕES */}
         {activeTab === 'usuarios' && (
-          <div className="bg-white dark:bg-slate-800 p-8 rounded-[32px] border border-slate-200 dark:border-slate-700 shadow-sm space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="bg-[var(--bg-surface)] p-8 rounded-[32px] border border-[var(--border)]  shadow-sm space-y-6">
+            <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Perfis de Acesso (RBAC)</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Gerencie os papeis configurados no seu OdontoSoft</p>
+                <h3 className="text-lg font-bold text-[var(--text-primary)]">Perfis de Acesso (RBAC)</h3>
+                <p className="text-sm text-[var(--text-muted)] mt-0.5">Gerencie os papeis configurados no seu OdontoSoft</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div 
+              <div
                 onClick={() => { setSelectedRole('admin'); setSelectedRoleName('Administrador'); setIsModalOpen(true); }}
-                className="p-5 border border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-950 flex items-start gap-4 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 hover:shadow-md transition-all"
+                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
               >
-                <div className="p-3 bg-blue-100 text-blue-600 rounded-xl">
+                <div className="p-3 bg-[var(--primary-subtle)] text-[var(--primary)] rounded-xl">
                   <ShieldCheck className="h-6 w-6" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-800 dark:text-slate-100">Administrador</h4>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">Acesso total a todos os módulos, prontuários, financeiro e configurações.</p>
+                  <h4 className="font-bold text-[var(--text-primary)]">Administrador</h4>
+                  <p className="text-xs font-semibold text-[var(--text-muted)] mt-1">Acesso total a todos os módulos, prontuários, financeiro e configurações.</p>
                 </div>
               </div>
 
-              <div 
+              <div
                 onClick={() => { setSelectedRole('dentista'); setSelectedRoleName('Dentista / Odontólogo'); setIsModalOpen(true); }}
-                className="p-5 border border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-950 flex items-start gap-4 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 hover:shadow-md transition-all"
+                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
               >
                 <div className="p-3 bg-green-100 text-green-700 rounded-xl">
                   <Users className="h-6 w-6" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-800 dark:text-slate-100">Dentista / Odontólogo</h4>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">Acesso à agenda, lista de pacientes, prontuários e evolução médica.</p>
+                  <h4 className="font-bold text-[var(--text-primary)]">Dentista / Odontólogo</h4>
+                  <p className="text-xs font-semibold text-[var(--text-muted)] mt-1">Acesso à agenda, lista de pacientes, prontuários e evolução médica.</p>
                 </div>
               </div>
 
-              <div 
+              <div
                 onClick={() => { setSelectedRole('recepcao'); setSelectedRoleName('Recepção'); setIsModalOpen(true); }}
-                className="p-5 border border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-950 flex items-start gap-4 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 hover:shadow-md transition-all"
+                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
               >
                 <div className="p-3 bg-amber-100 text-amber-700 rounded-xl">
                   <Sliders className="h-6 w-6" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-800 dark:text-slate-100">Recepção</h4>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">Agendamento de consultas, confirmações e cadastro inicial de pacientes.</p>
+                  <h4 className="font-bold text-[var(--text-primary)]">Recepção</h4>
+                  <p className="text-xs font-semibold text-[var(--text-muted)] mt-1">Agendamento de consultas, confirmações e cadastro inicial de pacientes.</p>
                 </div>
               </div>
 
-              <div 
+              <div
                 onClick={() => { setSelectedRole('financeiro'); setSelectedRoleName('Financeiro'); setIsModalOpen(true); }}
-                className="p-5 border border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-950 flex items-start gap-4 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 hover:shadow-md transition-all"
+                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
               >
-                <div className="p-3 bg-purple-100 text-purple-700 rounded-xl">
+                <div className="p-3 bg-[var(--primary-subtle)] text-[var(--primary)] rounded-xl">
                   <Building2 className="h-6 w-6" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-800 dark:text-slate-100">Financeiro</h4>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">Controle de entradas, saídas, emissão de boletos e relatórios orçamentários.</p>
+                  <h4 className="font-bold text-[var(--text-primary)]">Financeiro</h4>
+                  <p className="text-xs font-semibold text-[var(--text-muted)] mt-1">Controle de entradas, saídas, emissão de boletos e relatórios orçamentários.</p>
                 </div>
               </div>
             </div>
 
             {/* Nova Seção: Membros da Equipe */}
             <div className="mt-12">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-6">
+              <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 mb-6">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Membros da Equipe</h3>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Gerencie os usuários cadastrados no sistema</p>
+                  <h3 className="text-lg font-bold text-[var(--text-primary)]">Membros da Equipe</h3>
+                  <p className="text-sm text-[var(--text-muted)] mt-0.5">Gerencie os usuários cadastrados no sistema</p>
                 </div>
                 <button
                   onClick={() => setIsCreateUserModalOpen(true)}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-all shadow-md shadow-blue-500/20 flex items-center gap-2"
+                  className="bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] px-5 py-2.5 rounded-xl font-bold text-sm transition-all  flex items-center gap-2"
                 >
                   <UserPlus className="h-4 w-4" />
                   Novo Usuário
@@ -682,48 +808,47 @@ export default function ConfiguracoesPage() {
 
               {isLoadingMembers ? (
                 <div className="flex flex-col items-center justify-center py-12">
-                  <Loader2 className="h-8 w-8 text-blue-600 animate-spin mb-4" />
-                  <p className="text-sm text-slate-500 dark:text-slate-400 font-semibold">Carregando membros...</p>
+                  <Loader2 className="h-8 w-8 text-[var(--primary)] animate-spin mb-4" />
+                  <p className="text-sm text-[var(--text-muted)] font-semibold">Carregando membros...</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
+                <div className="overflow-x-auto rounded-2xl border border-[var(--border)] ">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-700 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
+                      <tr className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border-b border-[var(--border)]  text-xs uppercase tracking-wider text-[var(--text-muted)] font-bold">
                         <th className="p-4">Nome Completo</th>
                         <th className="p-4">E-mail</th>
                         <th className="p-4">Função</th>
                         <th className="p-4 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[var(--border)]">
                       {teamMembers.length > 0 ? (
                         teamMembers.map(member => (
-                          <tr key={member.id} className="hover:bg-slate-50 dark:hover:bg-slate-700 dark:bg-slate-950/50 transition-colors">
-                            <td className="p-4 font-semibold text-slate-800 dark:text-slate-100">{member.nome}</td>
-                            <td className="p-4 text-slate-600 dark:text-slate-300 text-sm">{member.email}</td>
+                          <tr key={member.id} className="hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] dark:bg-[var(--bg-base)] transition-colors">
+                            <td className="p-4 font-semibold text-[var(--text-primary)]">{member.nome}</td>
+                            <td className="p-4 text-[var(--text-secondary)] text-sm">{member.email}</td>
                             <td className="p-4">
-                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                member.role === 'admin' ? 'bg-blue-100 text-blue-700' :
+                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${(member.role === 'admin' || member.role === 'admin_clinica') ? 'bg-[var(--primary-subtle)] text-[var(--primary)]' :
                                 member.role === 'dentista' ? 'bg-green-100 text-green-700' :
-                                member.role === 'recepcao' ? 'bg-amber-100 text-amber-700' :
-                                'bg-purple-100 text-purple-700'
-                              }`}>
-                                {member.role.charAt(0).toUpperCase() + member.role.slice(1)}
+                                  member.role === 'recepcao' ? 'bg-amber-100 text-amber-700' :
+                                    'bg-[var(--primary-subtle)] text-[var(--primary)]'
+                                }`}>
+                                {member.role === 'admin_clinica' ? 'Admin' : member.role.charAt(0).toUpperCase() + member.role.slice(1)}
                               </span>
                             </td>
                             <td className="p-4">
                               <div className="flex items-center justify-end gap-1">
                                 <button
                                   onClick={() => handleEditUser(member)}
-                                  className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Editar"
+                                  className="p-2 text-[var(--text-muted)] hover:text-[var(--primary)] hover:bg-[var(--primary-subtle)] rounded-lg transition-all" title="Editar"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteUser(member.id, member.nome)}
                                   disabled={deletingUserId === member.id}
-                                  className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50" title="Excluir"
+                                  className="p-2 text-[var(--text-muted)] hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50" title="Excluir"
                                 >
                                   {deletingUserId === member.id ? (
                                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -737,7 +862,7 @@ export default function ConfiguracoesPage() {
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={4} className="p-8 text-center text-slate-500 dark:text-slate-400 font-semibold">
+                          <td colSpan={4} className="p-8 text-center text-[var(--text-muted)] font-semibold">
                             Nenhum usuário encontrado.
                           </td>
                         </tr>
@@ -750,76 +875,424 @@ export default function ConfiguracoesPage() {
           </div>
         )}
 
-        {/* ABA 3: INTEGRAÇÕES */}
-        {activeTab === 'integracoes' && (
-          <div className="bg-white dark:bg-slate-800 p-8 rounded-[32px] border border-slate-200 dark:border-slate-700 shadow-sm space-y-6">
-            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 border-b border-slate-100 pb-3 mb-4">Serviços Conectados</h3>
+        {/* ABA: ASSINATURA & PLANOS SAAS (PILAR 4) */}
+        {activeTab === 'assinatura' && (
+          <div className="space-y-8">
+            {isLoadingBilling ? (
+              <div className="flex flex-col items-center justify-center py-24">
+                <Loader2 className="h-8 w-8 text-[var(--primary)] animate-spin mb-3" />
+                <p className="text-sm text-[var(--text-muted)] font-semibold">Carregando dados da assinatura...</p>
+              </div>
+            ) : subscriptionData ? (
+              <>
+                {/* ── Banner de Status da Assinatura ────────────────────────── */}
+                <div className="relative overflow-hidden rounded-[32px] bg-[var(--bg-surface)] border border-[var(--border)] p-8 text-[var(--text-primary)] shadow-sm dark:shadow-none">
+                  <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-[var(--border)]">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className="text-xs uppercase tracking-wider text-[var(--primary)] font-bold">
+                          Assinatura OdontoSoft SaaS
+                        </span>
+                        {isVitalicio ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning)]/40">
+                            <Sparkles className="h-3.5 w-3.5 text-[var(--warning)]" />
+                            Acesso Vitalício / Administrador Geral (Isento de Cobrança)
+                          </span>
+                        ) : (
+                          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${subscriptionData.status === 'ativo'
+                            ? 'bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success)]/30'
+                            : subscriptionData.status === 'inadimplente'
+                              ? 'bg-[var(--error-bg)] text-[var(--error)] border border-[var(--error)]/30'
+                              : 'bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning)]/30'
+                            }`}>
+                            <span className={`h-2 w-2 rounded-full ${subscriptionData.status === 'ativo' ? 'bg-[var(--success)]' : subscriptionData.status === 'inadimplente' ? 'bg-[var(--error)]' : 'bg-[var(--warning)]'
+                              }`} />
+                            {subscriptionData.statusLabel}
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-3">
+                        {subscriptionData.nomeClinica}
+                        <span className={`text-xs px-3 py-1 rounded-xl font-bold uppercase tracking-wider ${isVitalicio
+                          ? 'bg-[var(--warning-bg)] border border-[var(--warning)]/40 text-[var(--warning)]'
+                          : 'bg-[var(--primary-subtle)] border border-[var(--primary)]/30 text-[var(--primary)]'
+                          }`}>
+                          {isVitalicio ? '👑 Master Vitalício' : `Plano ${subscriptionData.planoNome}`}
+                        </span>
+                      </h2>
+                      <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
+                        {isVitalicio ? (
+                          <>Conta Master com acesso vitalício irrestrito a todos os recursos. Não há cobranças, faturas periódicas ou contadores de expiração para o Administrador Geral.</>
+                        ) : subscriptionData.status === 'trial' ? (
+                          <>Aproveite os recursos essenciais liberados. Restam <strong className="text-[var(--warning)] font-bold">{subscriptionData.diasRestantesTrial ?? 7} dias</strong> no seu período de testes.</>
+                        ) : (
+                          <>Faturamento regular recorrente. Próxima renovação em <strong className="text-[var(--text-primary)] font-bold">{subscriptionData.periodoFim ? new Date(subscriptionData.periodoFim).toLocaleDateString('pt-BR') : 'período vigente'}</strong>.</>
+                        )}
+                      </p>
 
-            <div className="space-y-4">
-              <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-green-50 text-green-600 rounded-xl">
-                    <Smartphone className="h-6 w-6" />
+                      {/* Exibição do Valor Oficial do Plano (Global SaaS) */}
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-[var(--text-secondary)] font-semibold">
+                          {isVitalicio ? 'Condição da Conta:' : 'Valor do Plano:'}
+                        </span>
+                        {isVitalicio ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success)]/30">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Isento de Cobrança (Acesso Master Geral)
+                          </span>
+                        ) : (
+                          <>
+                            <span className="text-sm font-extrabold text-[var(--text-primary)]">
+                              R$ {subscriptionData.valorPlano > 0 ? formatPlanPriceBRL(subscriptionData.valorPlano) : formatPlanPriceBRL(subscriptionData.planoId === 'premium' ? PLANOS_SAAS_CATALOG.premium.precoMensal : PLANOS_SAAS_CATALOG.essencial.precoMensal)} / mês
+                            </span>
+                            <span className="text-xs text-[var(--text-secondary)] font-medium">
+                              (Tabela oficial OdontoSoft)
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <Link
+                        href="/planos"
+                        target="_blank"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--bg-base)] hover:bg-[var(--bg-hover)] border border-[var(--border)] text-xs font-bold text-[var(--text-primary)] transition-all"
+                      >
+                        <ExternalLink className="h-4 w-4" /> Comparar Todos os Planos
+                      </Link>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-bold text-slate-800 dark:text-slate-100">WhatsApp / Notificações Automáticas</h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-0.5">Envio automático de lembretes e confirmações de consulta</p>
+
+                  {/* ── Quotas e Uso do Tenant ───────────────────────────── */}
+                  <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6">
+                    <div className="p-4 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Dentistas</p>
+                      <p className="text-xl font-extrabold text-[var(--text-primary)] mt-1">
+                        {subscriptionData.dentistasCadastrados} <span className="text-xs text-[var(--text-secondary)] font-normal">/ {subscriptionData.dentistasLimite}</span>
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">Profissionais ativos</p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Pacientes</p>
+                      <p className="text-xl font-extrabold text-[var(--text-primary)] mt-1">
+                        {subscriptionData.pacientesCadastrados} <span className="text-xs text-[var(--success)] font-bold">Ilimitados</span>
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">Cadastros totais</p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Armazenamento do Plano</p>
+                      <p className="text-xl font-extrabold text-[var(--text-primary)] mt-1">
+                        {subscriptionData.planoId === 'premium' || subscriptionData.planoId === 'enterprise' ? '50 GB' : '5 GB'}
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">Limite incluído no plano</p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[var(--bg-base)] border border-[var(--border)]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Isolamento & RLS</p>
+                      <p className="text-xl font-extrabold text-[var(--success)] mt-1 flex items-center gap-1.5">
+                        <CheckCircle2 className="h-5 w-5 text-[var(--success)]" /> Ativo
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">LGPD & CFO Compliant</p>
+                    </div>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={integracoes.whatsapp}
-                  onChange={e => setIntegracoes(p => ({ ...p, whatsapp: e.target.checked }))}
-                  className="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700 cursor-pointer"
-                />
-              </div>
 
-              <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
-                    <Mail className="h-6 w-6" />
+                {/* ── Seleção e Troca de Planos ────────────────────────────── */}
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-lg font-bold text-[var(--text-primary)]">Planos da Plataforma</h3>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {isVitalicio
+                          ? 'Tabela comercial global praticada para novas clínicas e assinantes'
+                          : 'Escolha o plano ideal para a capacidade operacional da sua clínica'}
+                      </p>
+                    </div>
+                    {isVitalicio ? (
+                      <span className="text-xs font-black text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/50 px-3 py-1 rounded-xl flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Conta Geral Isenta de Cobrança
+                      </span>
+                    ) : !subscriptionData.podeGerenciar && (
+                      <span className="text-xs font-semibold text-amber-600 bg-amber-50 border border-amber-200 px-3 py-1 rounded-xl">
+                        Apenas Administradores podem trocar de plano
+                      </span>
+                    )}
                   </div>
-                  <div>
-                    <h4 className="font-bold text-slate-800 dark:text-slate-100">Google Calendar</h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-0.5">Sincronização bidirecional das agendas da clínica</p>
+
+                  {/* ── Aviso de Gateway Stripe Temporariamente Desativado ── */}
+                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3 shadow-xs">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-amber-800 dark:text-amber-300">
+                        Cobrança Online e Alteração via Gateway Stripe Temporariamente Suspensas
+                      </p>
+                      <p className="mt-0.5 text-amber-700 dark:text-amber-400/90 leading-relaxed">
+                        O processamento automatizado via cartão de crédito encontra-se em auditoria técnica. Todas as operações da sua clínica continuam ativas normalmente.
+                      </p>
+                    </div>
+                  </div>
+
+                  {isVitalicio && (
+                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs font-medium flex items-center gap-3">
+                      <Sparkles className="h-5 w-5 text-amber-500 shrink-0" />
+                      <span>
+                        Como <strong>Administrador Vitalício / Dono do SaaS</strong>, sua conta possui o pacote Master completo liberado em definitivo. Os valores de <strong>R$ {PLANOS_SAAS_CATALOG.essencial.precoMensal}</strong> e <strong>R$ {PLANOS_SAAS_CATALOG.premium.precoMensal}</strong> são definidos globalmente por si para os clientes da plataforma e não geram encargos para a sua conta.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* PLANO ESSENCIAL */}
+                    <div className={`p-8 rounded-[32px] border transition-all relative flex flex-col justify-between ${!isVitalicio && subscriptionData.planoId === 'essencial'
+                      ? 'border-[var(--primary)]/40 bg-[var(--primary-subtle)] shadow-md ring-2 ring-[var(--primary)]/20'
+                      : 'border-[var(--border)]  bg-[var(--bg-surface)] hover:border-[var(--border-medium)] dark:hover:border-[var(--border)]'
+                      }`}>
+                      <div>
+                        <div className="flex items-center justify-between mb-4">
+                          <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-[var(--bg-base)] dark:bg-[var(--border)] text-[var(--text-secondary)]">
+                            {PLANOS_SAAS_CATALOG.essencial.nome}
+                          </span>
+                          {!isVitalicio && subscriptionData.planoId === 'essencial' && (
+                            <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[var(--primary-fill)] text-[var(--on-primary)] flex items-center gap-1">
+                              <Check className="h-3.5 w-3.5" /> SEU PLANO ATUAL
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-baseline gap-1 mb-1">
+                          <span className="text-3xl font-extrabold text-[var(--text-primary)]">R$ {PLANOS_SAAS_CATALOG.essencial.precoMensal}</span>
+                          <span className="text-xs text-[var(--text-secondary)] font-semibold">/ mês</span>
+                        </div>
+                        <p className="text-xs font-semibold text-[var(--primary)] mb-2">
+                          {PLANOS_SAAS_CATALOG.essencial.limites.resumoCurto}
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)] mb-6">
+                          {PLANOS_SAAS_CATALOG.essencial.descricao}
+                        </p>
+
+                        <div className="space-y-3 mb-8">
+                          {PLANOS_SAAS_CATALOG.essencial.recursos.map((rec) => (
+                            <div key={rec} className="flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]">
+                              <CheckCircle2 className="h-4 w-4 text-[var(--success)] shrink-0" />
+                              <span>{rec}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {isVitalicio ? (
+                        <div className="w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 bg-[var(--bg-base)] dark:bg-[var(--border)]/50 text-[var(--text-muted)] cursor-not-allowed">
+                          Plano Essencial (Tabela Comercial)
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => handleChangePlan('essencial')}
+                          disabled={subscriptionData.planoId === 'essencial' || isChangingPlan !== null || !subscriptionData.podeGerenciar}
+                          className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${subscriptionData.planoId === 'essencial'
+                            ? 'bg-[var(--border)] text-[var(--text-secondary)] cursor-default'
+                            : 'bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)]'
+                            }`}
+                        >
+                          {isChangingPlan === 'essencial' ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : subscriptionData.planoId === 'essencial' ? (
+                            'Plano em Uso'
+                          ) : (
+                            'Mudar para Essencial'
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* PLANO PREMIUM & COMPLIANCE */}
+                    <div className={`p-8 rounded-[32px] border transition-all relative flex flex-col justify-between ${isVitalicio
+                      ? 'border-[var(--warning)]/60 bg-[var(--warning-bg)]'
+                      : subscriptionData.planoId === 'premium'
+                        ? 'border-[var(--primary)] bg-[var(--primary-subtle)]'
+                        : 'border-[var(--border)] bg-[var(--bg-surface)]'
+                      }`}>
+                      <div>
+                        <div className="flex items-center justify-between mb-4">
+                          <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-[var(--primary-subtle)] text-[var(--primary)] flex items-center gap-1.5">
+                            <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" /> {PLANOS_SAAS_CATALOG.premium.nome} · {PLANOS_SAAS_CATALOG.premium.popularBadge}
+                          </span>
+                          {isVitalicio ? (
+                            <span className="px-3 py-1 rounded-full text-xs font-black bg-[var(--super-bg)] text-[var(--super-text)] flex items-center gap-1">
+                              👑 ACESSO VITALÍCIO ATIVO
+                            </span>
+                          ) : subscriptionData.planoId === 'premium' && (
+                            <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[var(--primary-fill)] text-[var(--on-primary)] flex items-center gap-1">
+                              <Check className="h-3.5 w-3.5" /> SEU PLANO ATUAL
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-baseline gap-1 mb-1">
+                          <span className="text-3xl font-extrabold text-[var(--text-primary)]">R$ {PLANOS_SAAS_CATALOG.premium.precoMensal}</span>
+                          <span className="text-xs text-[var(--text-secondary)] font-semibold">/ mês</span>
+                        </div>
+                        <p className="text-xs font-semibold text-[var(--primary)] mb-2">
+                          {PLANOS_SAAS_CATALOG.premium.limites.resumoCurto}
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)] mb-6">
+                          {PLANOS_SAAS_CATALOG.premium.descricao}
+                        </p>
+
+                        <div className="space-y-3 mb-8">
+                          {PLANOS_SAAS_CATALOG.premium.recursos.slice(0, 6).map((rec) => (
+                            <div key={rec} className="flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]">
+                              <CheckCircle2 className="h-4 w-4 text-[var(--primary)] shrink-0" />
+                              <span>{rec}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {isVitalicio ? (
+                        <div className="w-full py-3 px-4 rounded-xl font-black text-xs flex items-center justify-center gap-2 bg-[var(--warning-bg)] border border-[var(--warning)]/40 text-[var(--warning)]">
+                          <Sparkles className="h-4 w-4 text-[var(--warning)]" /> Acesso Vitalício Master Ativo (Isento)
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => handleChangePlan('premium')}
+                          disabled={subscriptionData.planoId === 'premium' || isChangingPlan !== null || !subscriptionData.podeGerenciar}
+                          className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${subscriptionData.planoId === 'premium'
+                            ? 'bg-[var(--border)] text-[var(--text-secondary)] cursor-default'
+                            : 'bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)]'
+                            }`}
+                        >
+                          {isChangingPlan === 'premium' ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : subscriptionData.planoId === 'premium' ? (
+                            'Plano em Uso'
+                          ) : (
+                            'Fazer Upgrade para Premium'
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={integracoes.googleCalendar}
-                  onChange={e => setIntegracoes(p => ({ ...p, googleCalendar: e.target.checked }))}
-                  className="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700 cursor-pointer"
-                />
-              </div>
 
-              <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
-                    <Globe className="h-6 w-6" />
+                {/* ── Histórico de Faturas & Recibos ──────────────────────── */}
+                <div className="bg-[var(--bg-surface)] border border-[var(--border)]  rounded-[32px] shadow-sm overflow-hidden">
+                  <div className="p-6 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-[var(--text-muted)]" />
+                        Histórico de Faturamento e Recibos
+                      </h3>
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                        Extrato das faturas geradas para a clínica
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-bold text-slate-800 dark:text-slate-100">Recebimento via PIX &amp; Cartões (Gateway)</h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-0.5">Geração de QR Code PIX dinâmico e conciliação bancária</p>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm border-collapse min-w-[600px]">
+                      <thead className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border-b border-[var(--border)] ">
+                        <tr className="text-xs uppercase tracking-wider text-[var(--text-muted)] font-bold">
+                          <th className="px-6 py-3.5">Fatura</th>
+                          <th className="px-6 py-3.5">Emissão</th>
+                          <th className="px-6 py-3.5">Plano</th>
+                          <th className="px-6 py-3.5">Valor</th>
+                          <th className="px-6 py-3.5">Status</th>
+                          <th className="px-6 py-3.5 text-right">Recibo</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border)] divide-[var(--border)]">
+                        {subscriptionData.faturas.map(fat => (
+                          <tr key={fat.id} className="hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] transition-colors">
+                            <td className="px-6 py-4 font-mono text-xs font-bold text-[var(--text-secondary)]">
+                              {fat.numero}
+                            </td>
+                            <td className="px-6 py-4 text-xs text-[var(--text-secondary)]">
+                              {fat.dataEmissao}
+                            </td>
+                            <td className="px-6 py-4 text-xs font-semibold text-[var(--text-secondary)]">
+                              {fat.plano}
+                            </td>
+                            <td className="px-6 py-4 text-xs font-extrabold text-[var(--text-primary)]">
+                              {isVitalicio ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/40">
+                                  <CheckCircle2 className="h-3 w-3" /> Isento (Vitalício)
+                                </span>
+                              ) : fat.valor > 0 ? (
+                                `R$ ${fat.valor.toFixed(2).replace('.', ',')}`
+                              ) : (
+                                `R$ ${formatPlanPriceBRL(subscriptionData.planoId === 'premium' ? PLANOS_SAAS_CATALOG.premium.precoMensal : PLANOS_SAAS_CATALOG.essencial.precoMensal)}`
+                              )}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${isVitalicio || fat.status === 'pago'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                }`}>
+                                {isVitalicio ? 'ISENTO' : fat.status === 'pago' ? 'PAGO' : 'PENDENTE'}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <button
+                                onClick={() => toast.success(`Recibo da fatura ${fat.numero} baixado com sucesso!`)}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:text-[var(--primary)] hover:underline"
+                              >
+                                <Download className="h-3.5 w-3.5" /> Baixar PDF
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={integracoes.pagamentosPix}
-                  onChange={e => setIntegracoes(p => ({ ...p, pagamentosPix: e.target.checked }))}
-                  className="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700 cursor-pointer"
-                />
+              </>
+            ) : isSuperAdmin && !ctxClinica?.id ? (
+              <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)] flex items-center justify-center mb-4">
+                  <Building2 className="h-6 w-6" />
+                </div>
+                <h3 className="text-base font-bold text-[var(--text-primary)] mb-1">
+                  Nenhuma clínica selecionada no contexto
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto mb-6 leading-relaxed">
+                  Como Super Admin Global, seu usuário opera sem vínculo fixo de clínica (<code className="text-xs bg-[var(--bg-base)] dark:bg-[var(--border)] px-1.5 py-0.5 rounded font-mono">clinica_id = NULL</code>). Para visualizar ou auditar os dados de assinatura e planos de uma unidade, selecione uma clínica no Painel Global.
+                </p>
+                <Link
+                  href="/admin/clinicas"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] text-xs font-bold transition-all shadow-sm"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> Ir para Gestão de Clínicas
+                </Link>
               </div>
-            </div>
+            ) : !profile?.clinica_id ? (
+              <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
+                  <AlertTriangle className="h-6 w-6" />
+                </div>
+                <h3 className="text-base font-bold text-[var(--text-primary)] mb-1">
+                  Clínica não vinculada
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto leading-relaxed">
+                  Seu usuário não possui uma clínica vinculada no momento. Entre em contato com a administração da clínica ou com o suporte para regularizar seu acesso.
+                </p>
+              </div>
+            ) : (
+              <div className="p-12 rounded-[32px] border border-[var(--border)]  bg-[var(--bg-surface)] text-center text-[var(--text-muted)] text-sm">
+                Não foi possível carregar os dados da assinatura da clínica.
+              </div>
+            )}
           </div>
         )}
 
         {/* ABA 4: COMISSÕES */}
         {activeTab === 'comissoes' && (
-          <div className="bg-white dark:bg-slate-800 p-8 rounded-[32px] border border-slate-200 dark:border-slate-700 shadow-sm space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-6">
+          <div className="bg-[var(--bg-surface)] p-8 rounded-[32px] border border-[var(--border)]  shadow-sm space-y-6">
+            <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 mb-6">
               <div>
-                <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Tabela de Comissões</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Defina a porcentagem de comissão por procedimento e dentista</p>
+                <h3 className="text-lg font-bold text-[var(--text-primary)]">Tabela de Comissões</h3>
+                <p className="text-sm text-[var(--text-muted)] mt-0.5">Defina a porcentagem de comissão por procedimento e dentista</p>
               </div>
               <button
                 onClick={() => setIsCommissionModalOpen(true)}
@@ -832,31 +1305,31 @@ export default function ConfiguracoesPage() {
 
             {isLoadingCommissions ? (
               <div className="flex flex-col items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 text-blue-600 animate-spin mb-4" />
-                <p className="text-sm text-slate-500 dark:text-slate-400 font-semibold">Carregando comissões...</p>
+                <Loader2 className="h-8 w-8 text-[var(--primary)] animate-spin mb-4" />
+                <p className="text-sm text-[var(--text-muted)] font-semibold">Carregando comissões...</p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
+              <div className="overflow-x-auto rounded-2xl border border-[var(--border)] ">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-700 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
+                    <tr className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border-b border-[var(--border)]  text-xs uppercase tracking-wider text-[var(--text-muted)] font-bold">
                       <th className="p-4">Dentista</th>
                       <th className="p-4">Procedimento</th>
                       <th className="p-4">Porcentagem</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--border)]">
                     {commissions.length > 0 ? (
                       commissions.map(c => (
-                        <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-700 dark:bg-slate-950/50 transition-colors">
-                          <td className="p-4 font-semibold text-slate-800 dark:text-slate-100">{c.dentista_nome}</td>
-                          <td className="p-4 text-slate-600 dark:text-slate-300 text-sm">{c.procedimento_nome}</td>
-                          <td className="p-4 text-slate-600 dark:text-slate-300 text-sm">{c.porcentagem}%</td>
+                        <tr key={c.id} className="hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] dark:bg-[var(--bg-base)] transition-colors">
+                          <td className="p-4 font-semibold text-[var(--text-primary)]">{c.dentista_nome}</td>
+                          <td className="p-4 text-[var(--text-secondary)] text-sm">{c.procedimento_nome}</td>
+                          <td className="p-4 text-[var(--text-secondary)] text-sm">{c.porcentagem}%</td>
                         </tr>
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={3} className="p-8 text-center text-slate-500 dark:text-slate-400 font-semibold">
+                        <td colSpan={3} className="p-8 text-center text-[var(--text-muted)] font-semibold">
                           Nenhuma comissão configurada.
                         </td>
                       </tr>
@@ -875,18 +1348,18 @@ export default function ConfiguracoesPage() {
             {/* Header da aba */}
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                  <ShieldCheck className="h-5 w-5 text-blue-600" />
+                <h2 className="text-xl font-extrabold text-[var(--text-primary)] flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-[var(--primary)]" />
                   Painel de Conformidade LGPD
                 </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-sm text-[var(--text-muted)] mt-1">
                   Transparência e rastreabilidade de todas as ações sensíveis realizadas no sistema.
                 </p>
               </div>
               <button
                 onClick={() => loadSecurityData(filtroAction)}
                 disabled={isLoadingSecurity}
-                className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:text-slate-100 hover:shadow-md transition-all disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:shadow-md transition-all disabled:opacity-50"
               >
                 <RefreshCw className={`h-4 w-4 ${isLoadingSecurity ? 'animate-spin' : ''}`} />
                 Atualizar
@@ -896,27 +1369,27 @@ export default function ConfiguracoesPage() {
             {/* Cards de Métricas LGPD */}
             {isLoadingSecurity && !complianceStats ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                {[1,2,3,4].map(i => (
-                  <div key={i} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 animate-pulse h-28" />
+                {[1, 2, 3, 4].map(i => (
+                  <div key={i} className="bg-[var(--bg-surface)] border border-[var(--border)]  rounded-2xl p-5 animate-pulse h-28" />
                 ))}
               </div>
             ) : complianceStats ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {/* Card 1: Pacientes com aceite */}
-                <div className="bg-white dark:bg-slate-800 border border-emerald-200 rounded-2xl p-5 shadow-sm">
+                <div className="bg-[var(--bg-surface)] border border-emerald-200 rounded-2xl p-5 shadow-sm">
                   <div className="flex items-center gap-3 mb-3">
                     <div className="p-2 bg-emerald-100 rounded-xl">
                       <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                     </div>
-                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aceite LGPD</p>
+                    <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">Aceite LGPD</p>
                   </div>
-                  <p className="text-3xl font-extrabold text-slate-800 dark:text-slate-100">{complianceStats.pacientesComAceite}</p>
+                  <p className="text-3xl font-extrabold text-[var(--text-primary)]">{complianceStats.pacientesComAceite}</p>
                   <div className="mt-2">
-                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+                    <div className="flex justify-between text-xs text-[var(--text-muted)] mb-1">
                       <span>{lgpdPercent}% conformes</span>
                       <span>{complianceStats.totalPacientes} total</span>
                     </div>
-                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-1.5 bg-[var(--bg-base)] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-emerald-500 rounded-full transition-all duration-700"
                         style={{ width: `${lgpdPercent}%` }}
@@ -926,15 +1399,15 @@ export default function ConfiguracoesPage() {
                 </div>
 
                 {/* Card 2: Pendentes */}
-                <div className={`bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border ${complianceStats.pacientesSemAceite > 0 ? 'border-red-200' : 'border-slate-200 dark:border-slate-700'}`}>
+                <div className={`bg-[var(--bg-surface)] rounded-2xl p-5 shadow-sm border ${complianceStats.pacientesSemAceite > 0 ? 'border-[var(--error)]/45' : 'border-[var(--border)]'}`}>
                   <div className="flex items-center gap-3 mb-3">
-                    <div className={`p-2 rounded-xl ${complianceStats.pacientesSemAceite > 0 ? 'bg-red-100' : 'bg-slate-100'}`}>
-                      <AlertTriangle className={`h-5 w-5 ${complianceStats.pacientesSemAceite > 0 ? 'text-red-500' : 'text-slate-400'}`} />
+                    <div className="p-2 rounded-xl bg-[var(--bg-base)] border border-[var(--border)]">
+                      <AlertTriangle className={`h-5 w-5 ${complianceStats.pacientesSemAceite > 0 ? 'text-[var(--error)]' : 'text-[var(--text-secondary)]'}`} />
                     </div>
-                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pendentes LGPD</p>
+                    <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Pendentes LGPD</p>
                   </div>
-                  <p className="text-3xl font-extrabold text-slate-800 dark:text-slate-100">{complianceStats.pacientesSemAceite}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+                  <p className={`text-3xl font-extrabold ${complianceStats.pacientesSemAceite > 0 ? 'text-[var(--error)]' : 'text-[var(--text-primary)]'}`}>{complianceStats.pacientesSemAceite}</p>
+                  <p className="text-xs text-[var(--text-secondary)] mt-2">
                     {complianceStats.pacientesSemAceite > 0
                       ? 'Pacientes sem consentimento registrado'
                       : 'Todos os pacientes estão em conformidade ✓'}
@@ -942,48 +1415,48 @@ export default function ConfiguracoesPage() {
                 </div>
 
                 {/* Card 3: Logs hoje */}
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm">
+                <div className="bg-[var(--bg-surface)] border border-[var(--border)]  rounded-2xl p-5 shadow-sm">
                   <div className="flex items-center gap-3 mb-3">
-                    <div className="p-2 bg-blue-100 rounded-xl">
-                      <FileText className="h-5 w-5 text-blue-600" />
+                    <div className="p-2 bg-[var(--primary-subtle)] border border-[var(--primary)]/20 rounded-xl">
+                      <FileText className="h-5 w-5 text-[var(--primary)]" />
                     </div>
-                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Logs (24h)</p>
+                    <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Logs (24h)</p>
                   </div>
-                  <p className="text-3xl font-extrabold text-slate-800 dark:text-slate-100">{complianceStats.totalLogsHoje}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">Ações registradas nas últimas 24 horas</p>
+                  <p className="text-3xl font-extrabold text-[var(--text-primary)]">{complianceStats.totalLogsHoje}</p>
+                  <p className="text-xs text-[var(--text-secondary)] mt-2">Ações registradas nas últimas 24 horas</p>
                 </div>
 
                 {/* Card 4: Último evento */}
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm">
+                <div className="bg-[var(--bg-surface)] border border-[var(--border)]  rounded-2xl p-5 shadow-sm">
                   <div className="flex items-center gap-3 mb-3">
-                    <div className="p-2 bg-indigo-100 rounded-xl">
-                      <Clock className="h-5 w-5 text-indigo-600" />
+                    <div className="p-2 bg-[var(--primary-subtle)] border border-[var(--primary)]/20 rounded-xl">
+                      <Clock className="h-5 w-5 text-[var(--primary)]" />
                     </div>
-                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Último Evento</p>
+                    <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Último Evento</p>
                   </div>
                   {complianceStats.ultimoEvento ? (
                     <>
-                      <p className="text-base font-extrabold text-slate-800 dark:text-slate-100 leading-tight">
+                      <p className="text-base font-extrabold text-[var(--text-primary)] leading-tight">
                         {formatDateTime(complianceStats.ultimoEvento)}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">Data/hora do registro mais recente</p>
+                      <p className="text-xs text-[var(--text-muted)] mt-2">Data/hora do registro mais recente</p>
                     </>
                   ) : (
-                    <p className="text-sm text-slate-400 mt-2">Nenhum evento nas últimas 24h</p>
+                    <p className="text-sm text-[var(--text-muted)] mt-2">Nenhum evento nas últimas 24h</p>
                   )}
                 </div>
               </div>
             ) : null}
 
             {/* Tabela de Logs de Auditoria */}
-            <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-[32px] shadow-sm overflow-hidden">
-              <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)]  rounded-[32px] shadow-sm overflow-hidden">
+              <div className="p-6 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                  <h3 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-[var(--text-muted)]" />
                     Logs de Auditoria
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
                     Últimas {auditLogs.length} ações sensíveis registradas no sistema
                   </p>
                 </div>
@@ -992,7 +1465,7 @@ export default function ConfiguracoesPage() {
                   <select
                     value={filtroAction}
                     onChange={e => setFiltroAction(e.target.value)}
-                    className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                    className="px-3 py-2 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-xs font-semibold text-[var(--text-secondary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all"
                   >
                     <option value="">Todas as ações</option>
                     <option value="criacao">Criação</option>
@@ -1005,14 +1478,14 @@ export default function ConfiguracoesPage() {
                   {/* Botão exportar (UI) */}
                   <button
                     onClick={() => toast.info('Exportação CSV em breve!')}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-800 dark:text-slate-100 transition-all"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] transition-all"
                   >
                     <Download className="h-3.5 w-3.5" /> CSV
                   </button>
                   {/* Link para logs completos */}
                   <Link
                     href="/logs"
-                    className="flex items-center gap-1.5 px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-all"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-[var(--primary-subtle)] border border-[var(--primary)]/40 rounded-xl text-xs font-semibold text-[var(--primary)] hover:bg-[var(--primary-subtle)] transition-all"
                   >
                     <ExternalLink className="h-3.5 w-3.5" /> Ver todos
                   </Link>
@@ -1022,24 +1495,24 @@ export default function ConfiguracoesPage() {
               {/* Tabela */}
               {isLoadingSecurity ? (
                 <div className="flex flex-col items-center justify-center py-16">
-                  <Loader2 className="h-8 w-8 text-blue-600 animate-spin mb-3" />
-                  <p className="text-sm text-slate-500 dark:text-slate-400 font-semibold">Carregando logs...</p>
+                  <Loader2 className="h-8 w-8 text-[var(--primary)] animate-spin mb-3" />
+                  <p className="text-sm text-[var(--text-muted)] font-semibold">Carregando logs...</p>
                 </div>
               ) : auditLogs.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <div className="p-4 bg-slate-100 rounded-2xl mb-4">
-                    <FileText className="h-8 w-8 text-slate-400" />
+                  <div className="p-4 bg-[var(--bg-base)] rounded-2xl mb-4">
+                    <FileText className="h-8 w-8 text-[var(--text-muted)]" />
                   </div>
-                  <p className="font-bold text-slate-600 dark:text-slate-300">Nenhum log encontrado</p>
-                  <p className="text-sm text-slate-400 mt-1">
+                  <p className="font-bold text-[var(--text-secondary)]">Nenhum log encontrado</p>
+                  <p className="text-sm text-[var(--text-muted)] mt-1">
                     {filtroAction ? `Sem registros do tipo "${filtroAction}"` : 'As ações sensíveis aparecerão aqui'}
                   </p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm border-collapse min-w-[700px]">
-                    <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-700">
-                      <tr className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
+                    <thead className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border-b border-[var(--border)] ">
+                      <tr className="text-xs uppercase tracking-wider text-[var(--text-muted)] font-bold">
                         <th className="px-5 py-3.5">Data/Hora</th>
                         <th className="px-5 py-3.5">Ação</th>
                         <th className="px-5 py-3.5">Módulo</th>
@@ -1047,38 +1520,38 @@ export default function ConfiguracoesPage() {
                         <th className="px-5 py-3.5">Detalhes</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[var(--border)]">
                       {auditLogs.map(log => (
-                        <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-700 dark:bg-slate-950/60 transition-colors">
-                          <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400 font-mono">
+                        <tr key={log.id} className="hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] dark:bg-[var(--bg-base)] transition-colors">
+                          <td className="px-5 py-3.5 whitespace-nowrap text-xs text-[var(--text-muted)] font-mono">
                             {formatDateTime(log.created_at)}
                           </td>
                           <td className="px-5 py-3.5 whitespace-nowrap">
                             <ActionBadge action={log.action} />
                           </td>
                           <td className="px-5 py-3.5 whitespace-nowrap">
-                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{entityLabel(log.entity)}</span>
+                            <span className="text-xs font-semibold text-[var(--text-secondary)]">{entityLabel(log.entity)}</span>
                           </td>
                           <td className="px-5 py-3.5 whitespace-nowrap">
                             {log.user_nome ? (
-                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{log.user_nome}</span>
+                              <span className="text-xs font-semibold text-[var(--text-secondary)]">{log.user_nome}</span>
                             ) : log.user_id ? (
-                              <span className="text-xs text-slate-400 font-mono">{log.user_id.substring(0, 8)}…</span>
+                              <span className="text-xs text-[var(--text-muted)] font-mono">{log.user_id.substring(0, 8)}…</span>
                             ) : (
-                              <span className="text-xs text-slate-400">—</span>
+                              <span className="text-xs text-[var(--text-muted)]">—</span>
                             )}
                           </td>
                           <td className="px-5 py-3.5 max-w-[240px]">
                             {log.details ? (
-                              <span className="text-xs text-slate-500 dark:text-slate-400 truncate block" title={JSON.stringify(log.details)}>
+                              <span className="text-xs text-[var(--text-muted)] truncate block" title={JSON.stringify(log.details)}>
                                 {log.details.nome
                                   ? `Paciente: ${log.details.nome}`
                                   : log.details.deleted_user_nome
-                                  ? `Usuário: ${log.details.deleted_user_nome}`
-                                  : JSON.stringify(log.details).substring(0, 60)}
+                                    ? `Usuário: ${log.details.deleted_user_nome}`
+                                    : JSON.stringify(log.details).substring(0, 60)}
                               </span>
                             ) : (
-                              <span className="text-xs text-slate-400">—</span>
+                              <span className="text-xs text-[var(--text-muted)]">—</span>
                             )}
                           </td>
                         </tr>
@@ -1090,7 +1563,7 @@ export default function ConfiguracoesPage() {
             </div>
 
             {/* Nota de rodapé legal */}
-            <div className="flex items-start gap-3 p-4 bg-blue-50 border border-blue-200 rounded-2xl text-xs text-blue-700">
+            <div className="flex items-start gap-3 p-4 bg-[var(--primary-subtle)] border border-[var(--primary)]/40 rounded-2xl text-xs text-[var(--primary)]">
               <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
               <p>
                 <strong>Conformidade LGPD:</strong> Este painel registra automaticamente todas as ações sensíveis realizadas no sistema, garantindo rastreabilidade e transparência conforme exigido pela{' '}

@@ -13,8 +13,10 @@
  */
 
 import { createServerClient } from '@/app/lib/supabase/server'
+import { requireActiveClinic } from '@/app/lib/auth-guards'
+import { AGENDA_STATUS } from '@/app/lib/agenda-status'
 
-export interface AgendamentoPayload {
+interface AgendamentoPayload {
   paciente_id: string
   dentista_id: string
   data_consulta: string
@@ -28,6 +30,12 @@ export interface AgendamentoPayload {
 export async function createAgendamento(
   payload: AgendamentoPayload
 ): Promise<{ success: boolean; id?: string; error?: string }> {
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -35,13 +43,27 @@ export async function createAgendamento(
     return { success: false, error: 'Não autorizado: sessão inválida.' }
   }
 
-  // 1. Checagem de conflito de horário — sem fallback de schema
+  // Obtém o clinica_id do utilizador autenticado — isolamento de tenant obrigatório
+  const { data: profile, error: profileError } = await supabase
+    .from('user_profiles')
+    .select('clinica_id')
+    .eq('id', user.id)
+    .single()
+
+  if (profileError || !profile?.clinica_id) {
+    return { success: false, error: 'Perfil sem clínica associada. Contacte o suporte.' }
+  }
+
+  const clinicaId = profile.clinica_id
+
+  // 1. Checagem de conflito de horário — filtrada por clinica_id
   const { data: conflitosData, error: conflitoError } = await supabase
     .from('agendamentos')
     .select('id, hora_consulta, hora_fim')
+    .eq('clinica_id', clinicaId)
     .eq('dentista_id', payload.dentista_id)
     .eq('data_consulta', payload.data_consulta)
-    .neq('status', 'cancelado')
+    .neq('status', AGENDA_STATUS.CANCELADO)
 
   if (conflitoError) {
     console.error('[agenda.createAgendamento] Erro ao verificar conflitos:', conflitoError.message)
@@ -66,10 +88,11 @@ export async function createAgendamento(
     }
   }
 
-  // 2. Insere o agendamento — clinica_id injetado pelo trigger no banco
+  // 2. Insere o agendamento com clinica_id explícito (não depende apenas do trigger)
   const { data, error } = await supabase
     .from('agendamentos')
     .insert([{
+      clinica_id: clinicaId,
       paciente_id: payload.paciente_id,
       dentista_id: payload.dentista_id,
       data_consulta: payload.data_consulta,
@@ -77,7 +100,7 @@ export async function createAgendamento(
       hora_fim: payload.hora_fim ?? null,
       procedimento: payload.procedimento ?? null,
       observacoes: payload.observacoes ?? null,
-      status: payload.status ?? 'agendado',
+      status: payload.status ?? AGENDA_STATUS.AGENDADO,
     }])
     .select('id')
     .single()
@@ -96,6 +119,12 @@ export async function updateAgendamentoStatus(
 ): Promise<{ success: boolean; error?: string }> {
   if (!id) return { success: false, error: 'ID de agendamento não informado.' }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -103,10 +132,22 @@ export async function updateAgendamentoStatus(
     return { success: false, error: 'Não autorizado.' }
   }
 
+  // Isola o update ao tenant do utilizador autenticado (previne IDOR cross-tenant)
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('clinica_id')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile?.clinica_id) {
+    return { success: false, error: 'Perfil sem clínica associada.' }
+  }
+
   const { error } = await supabase
     .from('agendamentos')
     .update({ status })
     .eq('id', id)
+    .eq('clinica_id', profile.clinica_id)
 
   if (error) {
     console.error('[agenda.updateAgendamentoStatus] Erro:', error.message)
@@ -122,11 +163,28 @@ export async function updateAgendamento(
 ): Promise<{ success: boolean; error?: string }> {
   if (!id) return { success: false, error: 'ID de agendamento não informado.' }
 
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
   const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado.' }
+  }
+
+  // Isola o update ao tenant do utilizador autenticado (previne IDOR cross-tenant)
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('clinica_id')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile?.clinica_id) {
+    return { success: false, error: 'Perfil sem clínica associada.' }
   }
 
   const { error } = await supabase
@@ -141,6 +199,7 @@ export async function updateAgendamento(
       status: payload.status,
     })
     .eq('id', id)
+    .eq('clinica_id', profile.clinica_id)
 
   if (error) {
     console.error('[agenda.updateAgendamento] Erro:', error.message)
