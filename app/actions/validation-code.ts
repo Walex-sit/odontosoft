@@ -22,12 +22,12 @@ import { supabaseAdmin } from '@/app/lib/supabase/admin'
 import { sendOtpEmail } from '@/app/lib/email/resend'
 import crypto from 'crypto'
 
-export interface EnviarCodigoResult {
+interface EnviarCodigoResult {
   success: boolean
   error?: string
 }
 
-export interface VerificarCodigoResult {
+interface VerificarCodigoResult {
   success: boolean
   error?: string
 }

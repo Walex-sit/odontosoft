@@ -11,7 +11,6 @@
  */
 
 import * as pacientesService from './pacientes'
-export type { Paciente, ConformidadeConsentimento, TermoPrivacidade } from './pacientes'
 
 export async function createPatient(
   payload: Parameters<typeof pacientesService.createPatient>[0]

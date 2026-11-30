@@ -36,8 +36,8 @@ import {
   getGlobalPlatformMetrics,
   getGlobalClinicsList,
   getGlobalUsersList,
-  type GlobalMetrics,
 } from '@/app/actions/admin-global'
+import type { GlobalMetrics } from '@/app/lib/admin-types'
 
 function formatCurrency(val?: number | null) {
   return new Intl.NumberFormat('pt-BR', {

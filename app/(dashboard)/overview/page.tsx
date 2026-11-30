@@ -15,18 +15,20 @@ import {
   fetchDashboardMetrics,
   fetchDashboardCharts,
   fetchDashboardAlerts,
-  type AgendamentoDia,
-  type EstoqueCritico,
-  type DespesaVencida,
 } from '@/app/actions/dashboard'
+import type {
+  AgendamentoDia,
+  EstoqueCritico,
+  DespesaVencida,
+} from '@/app/lib/dashboard-types'
 import {
   fetchDashboardKpis,
-  type DashboardKpisResult,
 } from '@/app/actions/dashboard-kpis'
+import type { DashboardKpisResult } from '@/app/lib/dashboard-kpis-utils'
 import {
   fetchReceitaDespesa6Meses,
-  type ReceitaDespesa6MesesData,
 } from '@/app/actions/dashboard-receita-despesa'
+import type { ReceitaDespesa6MesesData } from '@/app/lib/receita-despesa-utils'
 import { useAuth } from '@/app/components/RequireAuth'
 import { useClinica } from '@/app/contexts/ClinicaContext'
 import Link from 'next/link'

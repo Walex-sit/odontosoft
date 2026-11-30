@@ -19,7 +19,7 @@ import { requireActiveClinic, resolveAuthorizedClinicId } from '@/app/lib/auth-g
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-export interface ClinicaSettings {
+interface ClinicaSettings {
   id: string
   nome: string
   cnpj: string | null

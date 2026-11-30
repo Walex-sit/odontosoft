@@ -209,32 +209,11 @@ export async function fetchDashboardComplement(anoParam?: number, mesParam?: num
   }
 }
 
-// ==========================================
-// 3. Alertas Rápidos do Dashboard
-// ==========================================
-export interface AgendamentoDia {
-  id: string;
-  hora_consulta: string;
-  procedimento: string | null;
-  status: string;
-  paciente_nome: string;
-}
-
-export interface EstoqueCritico {
-  id: string;
-  nome: string;
-  quantidade: number;
-  minimo: number;
-  unidade: string;
-}
-
-export interface DespesaVencida {
-  id: string;
-  descricao: string;
-  valor: number;
-  data_vencimento: string;
-  dias_atraso: number;
-}
+import type {
+  AgendamentoDia,
+  EstoqueCritico,
+  DespesaVencida,
+} from '@/app/lib/dashboard-types'
 
 export async function fetchDashboardAlerts(): Promise<{
   success: boolean;
@@ -335,19 +314,19 @@ export async function fetchDashboardAlerts(): Promise<{
 // ==========================================
 const CHART_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
 
-export interface CashFlowPoint {
+interface CashFlowPoint {
   name: string;
   receitas: number;
   despesas: number;
 }
 
-export interface ProcedureRank {
+interface ProcedureRank {
   name: string;
   count: number;
   fill: string;
 }
 
-export interface DentistDist {
+interface DentistDist {
   name: string;
   value: number;
   fill: string;

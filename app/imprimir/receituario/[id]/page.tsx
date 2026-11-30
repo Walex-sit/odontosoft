@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { supabase } from '../../../lib/supabaseClient'
-import { ClinicaSettings } from '../../../actions/clinica'
+import type { ClinicaSettings } from '../../../lib/clinica-types'
 
 interface ReceitaItem {
   id: string

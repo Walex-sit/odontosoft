@@ -14,7 +14,7 @@
 import { createServerClient } from '@/app/lib/supabase/server'
 import type { Json } from '@/app/lib/database.types'
 
-export interface RolePermissions {
+interface RolePermissions {
   agenda: boolean
   pacientes: boolean
   financeiro: boolean

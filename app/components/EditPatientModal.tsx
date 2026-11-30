@@ -10,7 +10,8 @@
 import { useState, useEffect } from 'react';
 import { X, ShieldCheck, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { updatePatient, type Paciente } from '@/app/actions/pacientes';
+import { updatePatient } from '@/app/actions/pacientes';
+import type { Paciente } from '@/app/lib/pacientes-types';
 
 interface EditPatientModalProps {
   isOpen: boolean;

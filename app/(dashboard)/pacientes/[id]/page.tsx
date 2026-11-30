@@ -31,8 +31,8 @@ import { toast } from 'sonner'
 import {
   getConformidadeConsentimentos,
   revogarConsentimento,
-  type ConformidadeConsentimento,
 } from '@/app/actions/pacientes'
+import type { ConformidadeConsentimento } from '@/app/lib/pacientes-types'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

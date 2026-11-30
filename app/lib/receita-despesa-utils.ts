@@ -183,3 +183,9 @@ export function aggregateReceitaDespesa6Meses(
     windowEndDate: window.windowEndDate,
   };
 }
+
+export interface ReceitaDespesa6MesesResult {
+  success: boolean;
+  data?: ReceitaDespesa6MesesData;
+  error?: string;
+}

@@ -2,7 +2,7 @@
 
 import { supabase } from '@/app/lib/supabaseClient'
 
-export interface Patient {
+interface Patient {
   id: string
   clinica_id?: string
   nome: string

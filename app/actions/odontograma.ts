@@ -22,7 +22,7 @@ import { createServerClient } from '@/app/lib/supabase/server'
 import { requireActiveClinic } from '@/app/lib/auth-guards'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export type StatusDente =
+type StatusDente =
   | 'saudavel'
   | 'carie'
   | 'restaurado'
@@ -33,9 +33,9 @@ export type StatusDente =
   | 'fraturado'
   | 'coroa'
 
-export type TipoArcada = 'permanente' | 'deciduo'
+type TipoArcada = 'permanente' | 'deciduo'
 
-export interface OdontogramaRegistro {
+interface OdontogramaRegistro {
   id: string
   paciente_id: string
   clinica_id: string

@@ -14,6 +14,47 @@ import {
   type ReceitaValorRow,
 } from '@/app/lib/financeiro-utils';
 
+export interface KpiReceitaMes {
+  receitaMes: number;
+  receitaMesAnterior: number;
+  /** null quando anterior = 0 (evita divisão por zero) */
+  variacaoPercent: number | null;
+}
+
+export interface KpiAReceber {
+  aReceber: number;
+  count: number;
+  desteMes: number;
+  mesesAnteriores: number;
+}
+
+export interface KpiComparecimento {
+  /** null quando não há base (atendidos + faltas = 0) — NUNCA mostrar 0% */
+  percentual: number | null;
+  atendidos: number;
+  faltas: number;
+}
+
+export interface KpiPacientesNovos {
+  pacientesNovos: number;
+  pacientesNovosAnterior: number;
+  /** null quando anterior = 0 */
+  variacaoPercent: number | null;
+}
+
+export interface DashboardKpisResult {
+  success: boolean;
+  error?: string;
+  /** Visível apenas para admin, admin_clinica, financeiro, super_admin */
+  receitaMes?: KpiReceitaMes;
+  /** Visível apenas para admin, admin_clinica, financeiro, super_admin */
+  aReceber?: KpiAReceber;
+  /** Visível para papéis com acesso à agenda */
+  comparecimento?: KpiComparecimento;
+  /** Visível para papéis com acesso a pacientes */
+  pacientesNovos?: KpiPacientesNovos;
+}
+
 /**
  * Calcula variação percentual arredondada entre período atual e anterior.
  * Retorna `null` quando `anterior === 0` (sem base de comparação / evita divisão por zero).

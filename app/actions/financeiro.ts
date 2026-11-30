@@ -32,7 +32,7 @@ type ProcedimentoRealizadoUpdate = Database['public']['Tables']['procedimentos_r
 
 // ─── Tipos Públicos ────────────────────────────────────────────────────────
 
-export type PeriodoFilter =
+type PeriodoFilter =
   | 'este_mes'
   | 'mes_passado'
   | '7'
@@ -41,16 +41,16 @@ export type PeriodoFilter =
   | 'este_ano'
   | 'todos';
 
-export type StatusFilter = 'todos' | 'pago' | 'pendente' | 'vencido';
+type StatusFilter = 'todos' | 'pago' | 'pendente' | 'vencido';
 
-export interface LancamentosFilter {
+interface LancamentosFilter {
   periodo: PeriodoFilter;
   status: StatusFilter;
   profissionalId: string; // '' ou 'todos' = todos os profissionais
   busca: string;
 }
 
-export interface LancamentoFinanceiro {
+interface LancamentoFinanceiro {
   id: string;
   data: string; // ISO date string
   descricao: string;
@@ -64,7 +64,7 @@ export interface LancamentoFinanceiro {
   origem: 'receita' | 'procedimento' | 'despesa';
 }
 
-export interface KpisFinanceiro {
+interface KpisFinanceiro {
   faturamentoTotal: number;
   totalRecebido: number;
   aReceber: number;
@@ -72,19 +72,19 @@ export interface KpisFinanceiro {
   despesasPeriodo: number;
 }
 
-export interface LancamentosResult {
+interface LancamentosResult {
   success: boolean;
   data: LancamentoFinanceiro[];
   kpis: KpisFinanceiro;
   error?: string;
 }
 
-export interface ProfissionalSelectItem {
+interface ProfissionalSelectItem {
   id: string;
   nome: string;
 }
 
-export interface ProfissionaisResult {
+interface ProfissionaisResult {
   success: boolean;
   data: ProfissionalSelectItem[];
   error?: string;
@@ -414,7 +414,7 @@ export async function fetchProfissionaisSelect(): Promise<ProfissionaisResult> {
 
 // ─── Action: Criar Lançamento (Receita ou Despesa) ────────────────────────
 
-export interface NovoLancamentoData {
+interface NovoLancamentoData {
   tipo: 'receita' | 'despesa';
   descricao: string;
   valor: number;
@@ -553,7 +553,7 @@ export async function deleteLancamentoFinanceiro(
 
 // ─── Action: Editar Lançamento Financeiro ──────────────────────────────────
 
-export interface UpdateLancamentoData {
+interface UpdateLancamentoData {
   id: string;
   origem: 'receita' | 'despesa' | 'procedimento';
   descricao: string;

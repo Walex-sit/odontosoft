@@ -18,7 +18,7 @@
 import { createServerClient } from '@/app/lib/supabase/server'
 import type { LogAction } from '@/app/lib/logger'
 
-export interface AuditLog {
+interface AuditLog {
   id: string
   user_id: string | null
   user_nome: string | null
@@ -28,7 +28,7 @@ export interface AuditLog {
   created_at: string
 }
 
-export interface ComplianceStats {
+interface ComplianceStats {
   totalPacientes: number
   pacientesComAceite: number
   pacientesSemAceite: number
@@ -128,7 +128,7 @@ export async function fetchComplianceStats(): Promise<{
   }
 }
 
-export interface StrictAuditLog {
+interface StrictAuditLog {
   id: string
   id_usuario: string | null
   user_email: string | null

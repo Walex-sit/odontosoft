@@ -22,9 +22,8 @@ import { toast } from 'sonner'
 import {
   registrarConsentimento,
   getTermosPrivacidade,
-  type ConformidadeConsentimento,
-  type TermoPrivacidade,
 } from '@/app/actions/pacientes'
+import type { ConformidadeConsentimento, TermoPrivacidade } from '@/app/lib/pacientes-types'
 import { useAuth } from '@/app/components/RequireAuth'
 
 interface ModalConsentimentoLGPDProps {

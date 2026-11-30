@@ -19,7 +19,7 @@ import { createServerClient } from '@/app/lib/supabase/server'
 import { logAction, LogAction } from '@/app/lib/logger'
 import { requireActiveClinic } from '@/app/lib/auth-guards'
 
-export interface ProntuarioRegistro {
+interface ProntuarioRegistro {
   id: string
   clinica_id: string | null
   paciente_id: string | null

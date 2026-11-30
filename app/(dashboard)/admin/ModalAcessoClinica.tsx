@@ -24,7 +24,8 @@ import {
   X,
 } from 'lucide-react'
 import { useClinica } from '@/app/contexts/ClinicaContext'
-import { selectClinicContextAction, type GlobalClinicaItem } from '@/app/actions/admin-global'
+import { selectClinicContextAction } from '@/app/actions/admin-global'
+import type { GlobalClinicaItem } from '@/app/lib/admin-types'
 
 interface ModalAcessoClinicaProps {
   clinica: GlobalClinicaItem | null

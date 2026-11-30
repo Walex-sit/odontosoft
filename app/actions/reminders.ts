@@ -4,9 +4,9 @@ import { createServerClient } from '@/app/lib/supabase/server'
 import { logAction } from '@/app/lib/logger'
 import { requireActiveClinic } from '@/app/lib/auth-guards'
 
-export type ReminderType = 'confirmacao' | 'lembrete_24h' | 'pre_operatorio' | 'retorno'
+type ReminderType = 'confirmacao' | 'lembrete_24h' | 'pre_operatorio' | 'retorno'
 
-export interface ReminderPayload {
+interface ReminderPayload {
   agendamentoId?: string
   pacienteNome: string
   telefone: string
@@ -17,7 +17,7 @@ export interface ReminderPayload {
   tipo: ReminderType
 }
 
-export interface ReminderTemplate {
+interface ReminderTemplate {
   tipo: ReminderType
   titulo: string
   descricao: string

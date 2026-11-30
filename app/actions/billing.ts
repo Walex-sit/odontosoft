@@ -18,7 +18,7 @@ import { PLANOS_SAAS_CATALOG as PLANOS_SAAS } from '@/app/lib/plans'
 import { revalidatePath } from 'next/cache'
 import { resolveAuthorizedClinicId } from '@/app/lib/auth-guards'
 
-export interface InvoiceItem {
+interface InvoiceItem {
   id: string
   numero: string
   dataEmissao: string
@@ -29,7 +29,7 @@ export interface InvoiceItem {
   urlComprovante?: string
 }
 
-export interface ClinicSubscriptionData {
+interface ClinicSubscriptionData {
   clinicaId: string
   nomeClinica: string
   planoId: 'essencial' | 'premium' | 'enterprise'

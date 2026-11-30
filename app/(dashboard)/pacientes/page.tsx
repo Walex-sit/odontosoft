@@ -30,7 +30,8 @@ import {
 import { toast } from 'sonner'
 import EditPatientModal from '@/app/components/EditPatientModal'
 import NovoAgendamentoModal from '@/app/components/NovoAgendamentoModal'
-import { createPatient, type Paciente as PacienteType } from '@/app/actions/pacientes'
+import { createPatient } from '@/app/actions/pacientes'
+import type { Paciente as PacienteType } from '@/app/lib/pacientes-types'
 import { getCached, setCached, invalidateCache } from '@/app/lib/cache'
 
 // ─── Helpers de Formatação ────────────────────────────────────────────────────

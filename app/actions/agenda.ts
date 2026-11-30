@@ -16,7 +16,7 @@ import { createServerClient } from '@/app/lib/supabase/server'
 import { requireActiveClinic } from '@/app/lib/auth-guards'
 import { AGENDA_STATUS } from '@/app/lib/agenda-status'
 
-export interface AgendamentoPayload {
+interface AgendamentoPayload {
   paciente_id: string
   dentista_id: string
   data_consulta: string

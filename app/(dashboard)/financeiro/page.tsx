@@ -12,7 +12,8 @@ import {
   Pencil, X
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { fetchExtratoComissoes, ExtratoComissoes, fetchDentistasComComissoes, DentistaComissao } from '@/app/actions/performance'
+import { fetchExtratoComissoes, fetchDentistasComComissoes } from '@/app/actions/performance'
+import type { ExtratoComissoes, DentistaComissao } from '@/app/lib/financeiro-utils'
 import {
   fetchLancamentosFinanceiros,
   fetchProfissionaisSelect,
@@ -20,12 +21,14 @@ import {
   marcarLancamentoComoPago,
   deleteLancamentoFinanceiro,
   updateLancamentoFinanceiro,
-  type LancamentoFinanceiro,
-  type PeriodoFilter,
-  type StatusFilter,
-  type KpisFinanceiro,
-  type ProfissionalSelectItem,
 } from '@/app/actions/financeiro'
+import type {
+  LancamentoFinanceiro,
+  PeriodoFilter,
+  StatusFilter,
+  KpisFinanceiro,
+  ProfissionalSelectItem,
+} from '@/app/lib/financeiro-utils'
 import { TableSkeleton } from '@/app/components/ui/Skeleton'
 import { EmptyState } from '@/app/components/ui/EmptyState'
 import { ErrorState } from '@/app/components/ui/ErrorState'

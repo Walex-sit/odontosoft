@@ -25,9 +25,8 @@ import { toast } from 'sonner'
 import {
   carregarOdontograma,
   salvarOdontograma,
-  type StatusDente,
-  type TipoArcada,
 } from '@/app/actions/odontograma'
+import type { StatusDente, TipoArcada } from '@/app/lib/pacientes-types'
 
 // ─── Constantes FDI ──────────────────────────────────────────────────────────
 

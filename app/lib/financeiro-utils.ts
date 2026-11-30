@@ -76,3 +76,108 @@ export function calcularReceitaRealizadaTotal(
 
   return somaReceitasPagas + somaProcedimentos;
 }
+
+export type PeriodoFilter =
+  | 'este_mes'
+  | 'mes_passado'
+  | '7'
+  | '30'
+  | '90'
+  | 'este_ano'
+  | 'todos';
+
+export type StatusFilter = 'todos' | 'pago' | 'pendente' | 'vencido';
+
+export interface LancamentosFilter {
+  periodo: PeriodoFilter;
+  status: StatusFilter;
+  profissionalId: string;
+  busca: string;
+}
+
+export interface LancamentoFinanceiro {
+  id: string;
+  data: string;
+  descricao: string;
+  categoria: string;
+  forma: string;
+  valor: number;
+  tipo: 'entrada' | 'saida';
+  status: string;
+  profissional_id: string | null;
+  profissional_nome: string | null;
+  origem: 'receita' | 'procedimento' | 'despesa';
+}
+
+export interface KpisFinanceiro {
+  faturamentoTotal: number;
+  totalRecebido: number;
+  aReceber: number;
+  inadimplencia: number;
+  despesasPeriodo: number;
+}
+
+export interface LancamentosResult {
+  success: boolean;
+  data: LancamentoFinanceiro[];
+  kpis: KpisFinanceiro;
+  error?: string;
+}
+
+export interface ProfissionalSelectItem {
+  id: string;
+  nome: string;
+}
+
+export interface ProfissionaisResult {
+  success: boolean;
+  data: ProfissionalSelectItem[];
+  error?: string;
+}
+
+export interface NovoLancamentoData {
+  tipo: 'receita' | 'despesa';
+  descricao: string;
+  valor: number;
+  data: string;
+  categoria: string;
+  forma_pagamento: string;
+  paciente?: string;
+}
+
+export interface UpdateLancamentoData {
+  id: string;
+  origem: 'receita' | 'despesa' | 'procedimento';
+  descricao: string;
+  valor: number;
+  data?: string;
+  categoria?: string;
+  forma?: string;
+  status?: string;
+}
+
+export interface DentistaComissao {
+  id: string;
+  nome: string;
+  especialidade: string;
+  atendimentos: number;
+  faturado: number;
+  comissao: number;
+  repasse: number;
+  status: 'pendente' | 'pago';
+}
+
+export interface ExtratoItem {
+  id: string;
+  data_realizacao: string;
+  procedimento_nome: string;
+  paciente_nome: string;
+  valor_cobrado: number;
+  comissao_gerada: number;
+}
+
+export interface ExtratoComissoes {
+  totalFaturado: number;
+  totalComissoes: number;
+  procedimentos: ExtratoItem[];
+}

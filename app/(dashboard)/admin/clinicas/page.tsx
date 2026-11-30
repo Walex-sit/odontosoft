@@ -30,8 +30,8 @@ import { DB_PLAN_CATALOG, getDbPlanInfo } from '@/app/lib/plans'
 import {
   getGlobalClinicsList,
   updateClinicStatusAdmin,
-  type GlobalClinicaItem,
 } from '@/app/actions/admin-global'
+import type { GlobalClinicaItem } from '@/app/lib/admin-types'
 
 function formatDate(dateStr?: string | null) {
   if (!dateStr) return '—'

@@ -24,7 +24,7 @@ const CONTEXT_COOKIE_NAME = 'odontosoft_admin_context'
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
-export interface GlobalMetrics {
+interface GlobalMetrics {
   totalClinicas: number
   clinicasAtivas: number
   clinicasTrial: number
@@ -49,7 +49,7 @@ export interface GlobalMetrics {
   novasClinicasUltimos30Dias: number
 }
 
-export interface GlobalClinicaItem {
+interface GlobalClinicaItem {
   id: string
   nome: string
   cnpj: string | null
@@ -66,7 +66,7 @@ export interface GlobalClinicaItem {
   totalPacientes?: number
 }
 
-export interface GlobalUserItem {
+interface GlobalUserItem {
   id: string
   nome: string
   email: string | null
@@ -78,7 +78,7 @@ export interface GlobalUserItem {
   created_at: string
 }
 
-export interface ClinicaUsersSummary {
+interface ClinicaUsersSummary {
   id: string
   nome: string
   cnpj: string | null

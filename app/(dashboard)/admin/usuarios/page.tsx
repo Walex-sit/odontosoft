@@ -35,9 +35,8 @@ import {
   getGlobalClinicsUsersSummary,
   getClinicUsersByClinicId,
   getUnlinkedGlobalUsers,
-  type ClinicaUsersSummary,
-  type GlobalUserItem,
 } from '@/app/actions/admin-global'
+import type { ClinicaUsersSummary, GlobalUserItem } from '@/app/lib/admin-types'
 
 function formatDate(dateStr?: string | null) {
   if (!dateStr) return '—'

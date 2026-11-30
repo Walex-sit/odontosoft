@@ -20,7 +20,7 @@ import { supabaseAdmin } from '@/app/lib/supabase/admin'
 import { logAction } from '@/app/lib/logger'
 import type { UserRole } from '@/app/lib/database.types'
 
-export interface TeamMember {
+interface TeamMember {
   id: string
   nome: string
   email: string | null

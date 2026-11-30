@@ -22,7 +22,7 @@ import { requireActiveClinic, resolveAuthorizedClinicId } from '@/app/lib/auth-g
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface Paciente {
+interface Paciente {
   id: string
   clinica_id: string | null
   nome: string
@@ -52,7 +52,7 @@ export interface Paciente {
   user_id: string | null
 }
 
-export interface ConformidadeConsentimento {
+interface ConformidadeConsentimento {
   paciente_id: string | null
   paciente_nome: string | null
   clinica_id: string | null
@@ -70,7 +70,7 @@ export interface ConformidadeConsentimento {
   registrado_em: string | null
 }
 
-export interface TermoPrivacidade {
+interface TermoPrivacidade {
   id: string
   clinica_id: string
   tipo: 'LGPD' | 'TCLE' | 'TCLE_MENOR'

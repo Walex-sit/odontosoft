@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react'
 import { X, Send, MessageCircle, Clock, Calendar, CheckCircle2, User, Phone, Copy, Check } from 'lucide-react'
 import { toast } from 'sonner'
-import { ReminderType, gerarMensagemLembrete, registrarEnvioLembrete } from '@/app/actions/reminders'
+import { gerarMensagemLembrete, registrarEnvioLembrete } from '@/app/actions/reminders'
+import type { ReminderType } from '@/app/lib/pacientes-types'
 
 interface LembreteModalProps {
   isOpen: boolean

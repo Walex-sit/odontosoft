@@ -27,10 +27,9 @@ import {
   buildSixMonthWindow,
   aggregateReceitaDespesa6Meses,
   type ReceitaDespesa6MesesData,
+  type ReceitaDespesa6MesesResult,
   type DespesaPagamentoRow,
 } from '@/app/lib/receita-despesa-utils';
-
-export type { ReceitaDespesa6MesesData };
 
 const ROLES_RECEITA_DESPESA: UserRole[] = [
   'admin',
@@ -38,12 +37,6 @@ const ROLES_RECEITA_DESPESA: UserRole[] = [
   'super_admin',
   'financeiro',
 ];
-
-export interface ReceitaDespesa6MesesResult {
-  success: boolean;
-  data?: ReceitaDespesa6MesesData;
-  error?: string;
-}
 
 /**
  * Busca a série mensal de Receita × Despesa para os 6 meses terminando em `(ano, mes)`.
