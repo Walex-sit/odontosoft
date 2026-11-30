@@ -9,46 +9,35 @@ import 'server-only';
  */
 
 import {
-  calcularReceitaRealizadaTotal,
+  calcularReceitaRecebida,
   STATUS_RECEITA_PAGA,
   type ReceitaValorRow,
-  type ProcedimentoValorRow,
 } from '@/app/lib/financeiro-utils';
 
 /**
- * Consulta `receitas` pagas (por `created_at`) e `procedimentos_realizados`
- * (por `data_realizacao`) dentro de `[startISO, endISO]` e retorna o total.
+ * Consulta `receitas` pagas (por `created_at`, `valor > 0`) dentro de `[startISO, endISO]`
+ * e retorna o total de receita recebida no período.
  */
-export async function fetchReceitaRealizadaPeriodo(
+export async function fetchReceitaRecebidaPeriodo(
   supabase: any,
   startISO: string,
   endISO: string,
 ): Promise<{
   total: number;
   receitasRows: ReceitaValorRow[];
-  procedimentosRows: ProcedimentoValorRow[];
 }> {
-  const [receitasRes, procsRes] = await Promise.all([
-    supabase
-      .from('receitas')
-      .select('valor, status, created_at')
-      .in('status', [...STATUS_RECEITA_PAGA])
-      .gte('created_at', startISO)
-      .lte('created_at', endISO),
-
-    supabase
-      .from('procedimentos_realizados')
-      .select('valor_cobrado, data_realizacao, created_at')
-      .gte('data_realizacao', startISO)
-      .lte('data_realizacao', endISO),
-  ]);
+  const receitasRes = await supabase
+    .from('receitas')
+    .select('valor, status, created_at')
+    .in('status', [...STATUS_RECEITA_PAGA])
+    .gt('valor', 0)
+    .gte('created_at', startISO)
+    .lte('created_at', endISO);
 
   const receitasRows = (receitasRes.data ?? []) as ReceitaValorRow[];
-  const procedimentosRows = (procsRes.data ?? []) as ProcedimentoValorRow[];
 
   return {
-    total: calcularReceitaRealizadaTotal(receitasRows, procedimentosRows),
+    total: calcularReceitaRecebida(receitasRows),
     receitasRows,
-    procedimentosRows,
   };
 }

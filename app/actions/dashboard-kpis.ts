@@ -30,7 +30,7 @@ import {
   getMonthBoundsSaoPaulo,
 } from '@/app/lib/date-sao-paulo';
 import { STATUS_RECEITA_PENDENTE_FINANCEIRO } from '@/app/lib/financeiro-utils';
-import { fetchReceitaRealizadaPeriodo } from '@/app/lib/financeiro-server';
+import { fetchReceitaRecebidaPeriodo } from '@/app/lib/financeiro-server';
 import {
   calcVariacao,
   aggregateAReceber,
@@ -83,8 +83,8 @@ export async function fetchDashboardKpis(
     // ── KPI 1 & 2: Receita e A Receber (somente papéis financeiros) ──────────
     if (hasRole(role, ROLES_FINANCEIRO)) {
       const [recMesRes, recPrevRes, aReceberRes] = await Promise.all([
-        fetchReceitaRealizadaPeriodo(supabase, currentBounds.startISO, currentBounds.endISO),
-        fetchReceitaRealizadaPeriodo(supabase, prevBounds.startISO, prevBounds.endISO),
+        fetchReceitaRecebidaPeriodo(supabase, currentBounds.startISO, currentBounds.endISO),
+        fetchReceitaRecebidaPeriodo(supabase, prevBounds.startISO, prevBounds.endISO),
         supabase
           .from('receitas')
           .select('valor, status, created_at')

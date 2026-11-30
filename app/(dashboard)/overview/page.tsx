@@ -579,7 +579,7 @@ export default function DashboardOverview() {
               return (
                 <div className="bento-card bento-card-interactive p-6 rounded-3xl shadow-bento flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Receita + Produção do Mês</span>
+                    <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Receita do Mês</span>
                     <div className="h-9 w-9 bg-[var(--primary-subtle)] text-[var(--chart-1)] border border-[var(--primary)]/20 rounded-2xl flex items-center justify-center shrink-0">
                       <TrendingUp size={16} />
                     </div>
@@ -612,7 +612,7 @@ export default function DashboardOverview() {
                         <span className="text-xs font-semibold text-[var(--text-muted)]">vs. mês anterior</span>
                       </div>
                       <p className="text-xs text-[var(--text-muted)] font-medium mt-auto pt-2 border-t border-[var(--border)]/60">
-                        Receita recebida + produção realizada · data de lançamento
+                        Receita realizada no período · data de lançamento
                       </p>
                     </>
                   ) : (
@@ -820,10 +820,10 @@ export default function DashboardOverview() {
                       />
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold text-[var(--text-primary)]">
-                          Receitas + Produção {receitaDespesa && !carregando ? `· ${formatCurrency(receitaDespesa.totalReceitas6m)}` : ''}
+                          Receitas {receitaDespesa && !carregando ? `· ${formatCurrency(receitaDespesa.totalReceitas6m)}` : ''}
                         </div>
                         <p className="text-xs text-[var(--text-muted)] font-medium">
-                          Receitas recebidas (lançamento) + produção (procedimentos realizados)
+                          Receitas pagas (data de lançamento)
                         </p>
                       </div>
                     </div>

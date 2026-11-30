@@ -10,7 +10,10 @@ import {
   aggregateAReceber,
   aggregateComparecimento,
 } from '@/app/lib/dashboard-kpis-utils'
-import { calcularReceitaRealizadaTotal } from '@/app/lib/financeiro-utils'
+import {
+  calcularReceitaRecebida,
+  calcularProducaoTotal,
+} from '@/app/lib/financeiro-utils'
 
 // ─── Mocks para testar a consistência entre Dashboard KPI e Financeiro ───────
 
@@ -304,30 +307,49 @@ describe('Consistência Dashboard KPI × Módulo Financeiro — mesmo mês, mesm
 
     expect(kpiRes.success).toBe(true)
     expect(finRes.success).toBe(true)
-    // 450 (receita paga Nov) + 350 (procedimento Nov) = 800; r-out-late (999) fica em Outubro!
-    expect(kpiRes.receitaMes?.receitaMes).toBe(800)
-    expect(finRes.kpis.totalRecebido).toBe(800)
+    // 450 (receita paga Nov); r-out-late (999) fica em Outubro; procedimento (350) fica em Produção!
+    expect(kpiRes.receitaMes?.receitaMes).toBe(450)
+    expect(finRes.kpis.totalRecebido).toBe(450)
+    expect(finRes.kpis.producaoTotal).toBe(350)
     expect(kpiRes.receitaMes?.receitaMes).toBe(finRes.kpis.totalRecebido)
 
-    // Confirma que calcularReceitaRealizadaTotal produz o mesmo valor puro
+    // Confirma que calcularReceitaRecebida produz o mesmo valor puro
     expect(
-      calcularReceitaRealizadaTotal(
-        [{ valor: 450, status: 'pago' }],
-        [{ valor_cobrado: 350 }],
-      ),
-    ).toBe(800)
+      calcularReceitaRecebida([{ valor: 450, status: 'pago' }]),
+    ).toBe(450)
 
     vi.useRealTimers()
   })
 
-  it.fails(
-    'procedimento de R$ 200 + pagamento de R$ 200 do mesmo procedimento deveria retornar R$ 200 (atualmente duplica para R$ 400)',
-    () => {
-      const total = calcularReceitaRealizadaTotal(
-        [{ valor: 200, status: 'pago' }],
-        [{ valor_cobrado: 200 }],
-      )
-      expect(total).toBe(200)
-    },
-  )
+  it('procedimento de R$ 200 + pagamento de R$ 200 resulta em receita de R$ 200 (sem duplicação)', () => {
+    const receita = calcularReceitaRecebida([{ valor: 200, status: 'pago' }])
+    const producao = calcularProducaoTotal([{ valor_cobrado: 200 }])
+    expect(receita).toBe(200)
+    expect(producao).toBe(200)
+  })
+
+  it('apenas receitas pagas (pago/recebido/concluido) contam; pendente, receituário ativo e valor 0 são ignorados', () => {
+    const receita = calcularReceitaRecebida([
+      { valor: 100, status: 'pago' },
+      { valor: 150, status: 'recebido' },
+      { valor: 50, status: 'concluido' },
+      { valor: 300, status: 'pendente' },
+      { valor: 200, status: 'ativo' },
+      { valor: 0, status: 'pago' },
+      { valor: 0, status: 'ativo' },
+      { valor: 120, status: null },
+    ])
+    expect(receita).toBe(300)
+  })
+
+  it('produção clínica (procedimentos_realizados) é calculada à parte e nunca somada à receita', () => {
+    const producao = calcularProducaoTotal([
+      { valor_cobrado: 350 },
+      { valor_cobrado: 200 },
+      { valor_cobrado: null },
+    ])
+    const receitaSemPagamentos = calcularReceitaRecebida([])
+    expect(producao).toBe(550)
+    expect(receitaSemPagamentos).toBe(0)
+  })
 })

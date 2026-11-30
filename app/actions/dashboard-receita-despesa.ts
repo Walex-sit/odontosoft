@@ -21,7 +21,6 @@ import {
   STATUS_RECEITA_PAGA,
   STATUS_DESPESA_PAGA,
   type ReceitaValorRow,
-  type ProcedimentoValorRow,
 } from '@/app/lib/financeiro-utils';
 import {
   buildSixMonthWindow,
@@ -66,19 +65,14 @@ export async function fetchReceitaDespesa6Meses(
     const window = buildSixMonthWindow(targetYear, targetMonth);
 
     // Consultas limitadas à janela de 6 meses (sem varrer a tabela inteira)
-    const [receitasRes, procsRes, despesasRes] = await Promise.all([
+    const [receitasRes, despesasRes] = await Promise.all([
       supabase
         .from('receitas')
         .select('valor, status, created_at')
         .in('status', [...STATUS_RECEITA_PAGA])
+        .gt('valor', 0)
         .gte('created_at', window.windowStartISO)
         .lte('created_at', window.windowEndISO),
-
-      supabase
-        .from('procedimentos_realizados')
-        .select('valor_cobrado, data_realizacao, created_at')
-        .gte('data_realizacao', window.windowStartISO)
-        .lte('data_realizacao', window.windowEndISO),
 
       // Despesas pagas dentro da janela por data_pagamento, com fallback para
       // data_vencimento / created_at quando data_pagamento é nulo
@@ -99,7 +93,6 @@ export async function fetchReceitaDespesa6Meses(
       targetYear,
       targetMonth,
       (receitasRes.data ?? []) as ReceitaValorRow[],
-      (procsRes.data ?? []) as ProcedimentoValorRow[],
       (despesasRes.data ?? []) as DespesaPagamentoRow[],
     );
 

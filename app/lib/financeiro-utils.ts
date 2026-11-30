@@ -58,23 +58,30 @@ export function isDespesaPaga(status: string | null | undefined): boolean {
 }
 
 /**
- * Soma única de receita realizada (mesma definição de `totalRecebido` no Financeiro):
- * `receitas` com status pago/recebido/concluido + `procedimentos_realizados` (`valor_cobrado`).
+ * Soma única de receita recebida (mesma definição de `totalRecebido` no Financeiro):
+ * APENAS `receitas` com status financeiro pago/recebido/concluido e `valor > 0`.
+ * Exclui explicitamente receituários clínicos (`status = 'ativo'`, `valor = 0`)
+ * e NÃO soma `procedimentos_realizados` (que compõem a métrica separada de Produção).
  */
-export function calcularReceitaRealizadaTotal(
+export function calcularReceitaRecebida(
   receitasRows: ReceitaValorRow[],
+): number {
+  return receitasRows
+    .filter((r) => isReceitaPaga(r.status) && (Number(r.valor) || 0) > 0)
+    .reduce((acc, r) => acc + (Number(r.valor) || 0), 0);
+}
+
+/**
+ * Soma de Produção clínica (`procedimentos_realizados.valor_cobrado`).
+ * Métrica separada de Receita — nunca somada à receita recebida.
+ */
+export function calcularProducaoTotal(
   procedimentosRows: ProcedimentoValorRow[],
 ): number {
-  const somaReceitasPagas = receitasRows
-    .filter((r) => isReceitaPaga(r.status))
-    .reduce((acc, r) => acc + (Number(r.valor) || 0), 0);
-
-  const somaProcedimentos = procedimentosRows.reduce(
-    (acc, p) => acc + (Number(p.valor_cobrado) || 0),
+  return procedimentosRows.reduce(
+    (acc, p) => acc + Math.max(0, Number(p.valor_cobrado) || 0),
     0,
   );
-
-  return somaReceitasPagas + somaProcedimentos;
 }
 
 export type PeriodoFilter =
@@ -112,6 +119,7 @@ export interface LancamentoFinanceiro {
 export interface KpisFinanceiro {
   faturamentoTotal: number;
   totalRecebido: number;
+  producaoTotal?: number;
   aReceber: number;
   inadimplencia: number;
   despesasPeriodo: number;

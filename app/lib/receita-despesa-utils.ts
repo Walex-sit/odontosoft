@@ -11,11 +11,10 @@ import {
   getSaoPauloDate,
 } from '@/app/lib/date-sao-paulo';
 import {
-  calcularReceitaRealizadaTotal,
+  calcularReceitaRecebida,
   isDespesaPaga,
   isReceitaPaga,
   type ReceitaValorRow,
-  type ProcedimentoValorRow,
 } from '@/app/lib/financeiro-utils';
 
 export interface DespesaPagamentoRow {
@@ -107,24 +106,21 @@ export function resolveDespesaYearMonth(row: DespesaPagamentoRow): string | null
 /**
  * Agrega Receita × Despesa nos 6 meses da janela em `America/Sao_Paulo`.
  * Meses sem lançamento recebem 0.
- * Receita usa exatamente `calcularReceitaRealizadaTotal` (mesma regra do KPI e do Financeiro).
+ * Receita usa exclusivamente `calcularReceitaRecebida` (apenas `receitas` pagas > 0).
  */
 export function aggregateReceitaDespesa6Meses(
   endYear: number,
   endMonthIndex: number,
   receitasRows: ReceitaValorRow[],
-  procedimentosRows: ProcedimentoValorRow[],
   despesasRows: DespesaPagamentoRow[],
 ): ReceitaDespesa6MesesData {
   const window = buildSixMonthWindow(endYear, endMonthIndex);
 
   const recByMonth = new Map<string, ReceitaValorRow[]>();
-  const procByMonth = new Map<string, ProcedimentoValorRow[]>();
   const despByMonth = new Map<string, number>();
 
   for (const m of window.months) {
     recByMonth.set(m.yearMonth, []);
-    procByMonth.set(m.yearMonth, []);
     despByMonth.set(m.yearMonth, 0);
   }
 
@@ -133,13 +129,6 @@ export function aggregateReceitaDespesa6Meses(
     const ym = getSaoPauloYearMonth(r.created_at);
     if (ym && recByMonth.has(ym)) {
       recByMonth.get(ym)!.push(r);
-    }
-  }
-
-  for (const p of procedimentosRows) {
-    const ym = getSaoPauloYearMonth(p.data_realizacao ?? p.created_at);
-    if (ym && procByMonth.has(ym)) {
-      procByMonth.get(ym)!.push(p);
     }
   }
 
@@ -155,9 +144,8 @@ export function aggregateReceitaDespesa6Meses(
   let totalDespesas6m = 0;
 
   const series: ReceitaDespesaMesPoint[] = window.months.map((m) => {
-    const receitas = calcularReceitaRealizadaTotal(
+    const receitas = calcularReceitaRecebida(
       recByMonth.get(m.yearMonth) ?? [],
-      procByMonth.get(m.yearMonth) ?? [],
     );
     const despesas = despByMonth.get(m.yearMonth) ?? 0;
 

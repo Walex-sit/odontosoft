@@ -23,7 +23,8 @@ import {
 import {
   STATUS_RECEITA_PAGA,
   isReceitaPaga,
-  calcularReceitaRealizadaTotal,
+  calcularReceitaRecebida,
+  calcularProducaoTotal,
 } from '@/app/lib/financeiro-utils';
 
 type ReceitaUpdate = Database['public']['Tables']['receitas']['Update'];
@@ -335,22 +336,25 @@ export async function fetchLancamentosFinanceiros(
     }
 
     // ── 7. Calcula KPIs ───────────────────────────────────────────────────
-    const todasEntradas = lancamentos.filter((l) => l.tipo === 'entrada');
+    const entradasReceita = lancamentos.filter(
+      (l) => l.tipo === 'entrada' && l.origem === 'receita',
+    );
+    const entradasProducao = lancamentos.filter(
+      (l) => l.tipo === 'entrada' && l.origem === 'procedimento',
+    );
     const todasSaidas = lancamentos.filter((l) => l.tipo === 'saida');
 
-    const faturamentoTotal = todasEntradas.reduce((s, r) => s + r.valor, 0);
-    const totalRecebido = calcularReceitaRealizadaTotal(
-      todasEntradas
-        .filter((r) => r.origem === 'receita')
-        .map((r) => ({ valor: r.valor, status: r.status })),
-      todasEntradas
-        .filter((r) => r.origem === 'procedimento')
-        .map((r) => ({ valor_cobrado: r.valor })),
+    const faturamentoTotal = entradasReceita.reduce((s, r) => s + r.valor, 0);
+    const totalRecebido = calcularReceitaRecebida(
+      entradasReceita.map((r) => ({ valor: r.valor, status: r.status })),
     );
-    const aReceber = todasEntradas
+    const producaoTotal = calcularProducaoTotal(
+      entradasProducao.map((r) => ({ valor_cobrado: r.valor })),
+    );
+    const aReceber = entradasReceita
       .filter((r) => !isReceitaPaga(r.status))
       .reduce((s, r) => s + r.valor, 0);
-    const inadimplencia = todasEntradas
+    const inadimplencia = entradasReceita
       .filter((r) => {
         const created = new Date(r.data);
         const diff = (Date.now() - created.getTime()) / (1000 * 60 * 60 * 24);
@@ -362,6 +366,7 @@ export async function fetchLancamentosFinanceiros(
     const kpis: KpisFinanceiro = {
       faturamentoTotal,
       totalRecebido,
+      producaoTotal,
       aReceber,
       inadimplencia,
       despesasPeriodo,

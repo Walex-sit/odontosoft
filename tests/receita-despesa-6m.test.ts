@@ -33,6 +33,7 @@ vi.mock('@/app/lib/auth-guards', () => ({
         const empty: {
           select: () => typeof empty
           in: () => typeof empty
+          gt: () => typeof empty
           gte: () => typeof empty
           lte: () => typeof empty
           or: () => typeof empty
@@ -40,6 +41,7 @@ vi.mock('@/app/lib/auth-guards', () => ({
         } = {
           select: () => empty,
           in: () => empty,
+          gt: () => empty,
           gte: () => empty,
           lte: () => empty,
           or: () => empty,
@@ -76,7 +78,7 @@ describe('Etapa 3 — Receita × Despesa (6 meses): janela e agregação', () =>
   })
 
   it('preenche meses sem lançamento com 0 e sinaliza hasAnyData = false quando tudo é 0', () => {
-    const res = aggregateReceitaDespesa6Meses(2026, 10, [], [], [])
+    const res = aggregateReceitaDespesa6Meses(2026, 10, [], [])
     expect(res.series).toHaveLength(6)
     expect(res.series.every((p) => p.receitas === 0 && p.despesas === 0)).toBe(true)
     expect(res.totalReceitas6m).toBe(0)
@@ -118,7 +120,7 @@ describe('Etapa 3 — Receita × Despesa (6 meses): janela e agregação', () =>
     ).toBe('2026-08')
   })
 
-  it('agrega receitas pagas + procedimentos em America/Sao_Paulo e despesas pagas ignorando pendentes', () => {
+  it('agrega apenas receitas pagas em America/Sao_Paulo e despesas pagas ignorando pendentes e prescrições', () => {
     const res = aggregateReceitaDespesa6Meses(
       2026,
       10, // Jun/26..Nov/26
@@ -126,13 +128,10 @@ describe('Etapa 3 — Receita × Despesa (6 meses): janela e agregação', () =>
         { valor: 500, status: 'pago', created_at: '2026-10-10T12:00:00.000Z' },
         // 30/11 às 22h BRT (01/12 01h UTC) → entra em Nov/26!
         { valor: 250, status: 'recebido', created_at: '2026-12-01T01:00:00.000Z' },
-        // Pendente, ativo (prescrição) e cancelado não devem somar
+        // Pendente, ativo (prescrição) e null não devem somar
         { valor: 999, status: 'pendente', created_at: '2026-11-10T12:00:00.000Z' },
         { valor: 0, status: 'ativo', created_at: '2026-11-10T12:00:00.000Z' },
         { valor: 888, status: null, created_at: '2026-11-10T12:00:00.000Z' },
-      ],
-      [
-        { valor_cobrado: 350, data_realizacao: '2026-11-15T15:00:00.000Z' },
       ],
       [
         { valor: 120, status: 'pago', data_pagamento: '2026-10-20', data_vencimento: '2026-10-10' },
@@ -142,7 +141,7 @@ describe('Etapa 3 — Receita × Despesa (6 meses): janela e agregação', () =>
     )
 
     expect(res.hasAnyData).toBe(true)
-    expect(res.totalReceitas6m).toBe(1100) // 500 + 250 + 350
+    expect(res.totalReceitas6m).toBe(750) // 500 + 250 (apenas receitas pagas)
     expect(res.totalDespesas6m).toBe(200) // 120 + 80
 
     const out = res.series.find((p) => p.yearMonth === '2026-10')
@@ -150,7 +149,7 @@ describe('Etapa 3 — Receita × Despesa (6 meses): janela e agregação', () =>
     const jun = res.series.find((p) => p.yearMonth === '2026-06')
 
     expect(out).toEqual({ yearMonth: '2026-10', label: 'Out/26', receitas: 500, despesas: 120 })
-    expect(nov).toEqual({ yearMonth: '2026-11', label: 'Nov/26', receitas: 600, despesas: 80 })
+    expect(nov).toEqual({ yearMonth: '2026-11', label: 'Nov/26', receitas: 250, despesas: 80 })
     expect(jun).toEqual({ yearMonth: '2026-06', label: 'Jun/26', receitas: 0, despesas: 0 })
   })
 })
@@ -180,7 +179,7 @@ describe('Etapa 3 — Validação de papel em fetchReceitaDespesa6Meses', () => 
       const res = await fetchReceitaDespesa6Meses(2026, 10)
       expect(res.success).toBe(true)
       expect(res.data?.series).toHaveLength(6)
-      expect(fromSpy).toHaveBeenCalledTimes(3)
+      expect(fromSpy).toHaveBeenCalledTimes(2)
     }
   })
 })
