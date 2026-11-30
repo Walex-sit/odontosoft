@@ -207,7 +207,7 @@ export default function ModalConsentimentoLGPD({
       doc.setTextColor(100, 116, 139)
       doc.setFont('helvetica', 'normal')
       doc.text(
-        'Tratamento de Dados Pessoais — LGPD Lei nº 13.709/2018  ·  Resolução CFO nº 198/2019',
+        'Tratamento de Dados Pessoais — LGPD Lei nº 13.709/2018  ·  Lei nº 13.787/2018',
         105, y, { align: 'center' }
       )
       y += 8
@@ -257,7 +257,7 @@ export default function ModalConsentimentoLGPD({
         `Eu, ${pacienteNome.toUpperCase()}, declaro que fui devidamente informado(a) sobre ` +
         `a forma como a clínica odontológica coleta, armazena e utiliza meus dados pessoais ` +
         `e dados sensíveis de saúde, conforme a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018) ` +
-        `e a Resolução do Conselho Federal de Odontologia nº 198/2019. ` +
+        `e com as normas aplicáveis ao prontuário odontológico (Lei nº 13.787/2018 e Res. CFO nº 91/2009). ` +
         `Manifesto livremente, de forma informada e inequívoca, o meu consentimento ` +
         `para o tratamento de dados nas finalidades abaixo indicadas.`
 
@@ -405,7 +405,7 @@ export default function ModalConsentimentoLGPD({
       doc.setTextColor(148, 163, 184)
       doc.setFont('helvetica', 'normal')
       doc.text(
-        `Documento gerado por Odontosoft em ${new Date().toLocaleString('pt-BR')}  ·  LGPD Lei 13.709/2018  ·  CFO Res. 198/2019`,
+        `Documento gerado por Odontosoft em ${new Date().toLocaleString('pt-BR')}  ·  LGPD Lei 13.709/2018  ·  Lei 13.787/2018`,
         105, pY + 2, { align: 'center' }
       )
       doc.text(
@@ -500,7 +500,7 @@ export default function ModalConsentimentoLGPD({
           <div className="bg-[var(--primary-subtle)] border border-[var(--primary)]/30 rounded-2xl p-4 flex gap-3 text-xs leading-relaxed">
             <Info className="h-4 w-4 text-[var(--primary)] shrink-0 mt-0.5" />
             <div className="text-[var(--primary)] ">
-              <span className="font-bold">Base Legal (LGPD Lei 13.709/18 & Resolução CFO 198/2019):</span> Cada manifestação é registrada de forma auditável e com versionamento do termo. O titular tem o direito de escolher as finalidades específicas autorizadas e revogá-las a qualquer momento.
+              <span className="font-bold">Base Legal (LGPD Lei 13.709/18):</span> Cada manifestação é registrada de forma auditável e com versionamento do termo. O titular tem o direito de escolher as finalidades específicas autorizadas e revogá-las a qualquer momento.
             </div>
           </div>
 

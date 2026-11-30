@@ -5,9 +5,10 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * Operações do Prontuário Odontológico Eletrônico Imutável.
  *
- * Conformidade Normativa:
- *  ✅ Resolução CFO nº 198/2019 — Prontuário Eletrônico Odontológico:
- *     - Registros finalizados são 100% imutáveis (proibição de UPDATE e DELETE).
+ * Conformidade Normativa e Regras do Sistema:
+ *  ✅ Prontuário Eletrônico Odontológico (Resolução CFO nº 91/2009, Código de Ética
+ *     Odontológica — Res. CFO nº 118/2012, e Lei Federal nº 13.787/2018):
+ *     - Regra implementada no sistema: registros finalizados são imutáveis (bloqueio de UPDATE e DELETE).
  *     - Retificações e correções ocorrem exclusivamente via ADENDOS vinculados
  *       ao registro original (Append-only audit trail).
  *  ✅ RLS e Triggers no PostgreSQL garantem defesa em profundidade.
@@ -50,7 +51,7 @@ type ActionResult<T = void> =
 
 /**
  * Cria um novo registro de prontuário clínico.
- * Conforme Res. CFO 198/2019, o registro nasce finalizado e imutável.
+ * Pela regra do sistema, o registro nasce finalizado e imutável.
  */
 export async function criarProntuario(payload: {
   paciente_id: string
@@ -108,7 +109,7 @@ export async function criarProntuario(payload: {
     {
       prontuario_id: data.id,
       paciente_id: payload.paciente_id,
-      cfo_conformidade: 'Res_198_2019',
+      cfo_conformidade: 'Res_91_2009_Lei_13787_2018',
     },
     payload._userNome
   )
@@ -135,7 +136,7 @@ export async function criarAdendoProntuario(payload: {
   if (!payload.descricao || payload.descricao.trim().length < 10) {
     return {
       success: false,
-      error: 'A justificativa/descrição do adendo deve conter pelo menos 10 caracteres (CFO 198/2019).',
+      error: 'A justificativa/descrição do adendo deve conter pelo menos 10 caracteres.',
     }
   }
 

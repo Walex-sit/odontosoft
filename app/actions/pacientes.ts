@@ -763,7 +763,7 @@ export async function revogarConsentimento(
   return { success: true }
 }
 
-// ─── anonimizarPaciente (LGPD Art. 18 / CFO 198/2019) ───────────────────────
+// ─── anonimizarPaciente (LGPD Art. 18 / Lei 13.787/2018) ─────────────────────
 
 export async function anonimizarPaciente(
   pacienteId: string,

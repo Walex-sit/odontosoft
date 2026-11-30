@@ -42,16 +42,9 @@ export async function createUserAccount(data: {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: profile, error: profileErr } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = profile?.role as string
-    if (profileErr || !profile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { user, profile } = ctx
+    const callerRole = profile.role as string
+    if (!['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
       return { success: false, error: 'Apenas administradores podem cadastrar novos membros.' }
     }
 
@@ -60,6 +53,9 @@ export async function createUserAccount(data: {
     }
 
     const clinicaId = profile.clinica_id
+    if (!clinicaId) {
+      return { success: false, error: 'Clínica não identificada no contexto atual. Selecione uma clínica antes de cadastrar membros.' }
+    }
 
     const { data: authData, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email: data.email,
@@ -128,16 +124,9 @@ export async function inviteTeamMember(data: {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: profile, error: profileErr } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id, nome')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = profile?.role as string
-    if (profileErr || !profile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { user, profile } = ctx
+    const callerRole = profile.role as string
+    if (!['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
       return { success: false, error: 'Apenas administradores podem convidar novos membros.' }
     }
 
@@ -287,16 +276,9 @@ export async function deleteUserAccount(
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: currentProfile } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = currentProfile?.role as string
-    if (!currentProfile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { supabase, user, profile: currentProfile } = ctx
+    const callerRole = currentProfile.role as string
+    if (!['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
       return { success: false, error: 'Apenas administradores podem excluir membros da equipe.' }
     }
 
@@ -322,6 +304,8 @@ export async function deleteUserAccount(
       if (!currentProfile.clinica_id || targetProfile.clinica_id !== currentProfile.clinica_id) {
         return { success: false, error: 'Acesso negado: usuário pertence a outra clínica.' }
       }
+    } else if (currentProfile.clinica_id && targetProfile.clinica_id !== currentProfile.clinica_id) {
+      return { success: false, error: 'Acesso negado: usuário pertence a outra clínica.' }
     }
 
     const { error: profileError } = await supabaseAdmin
@@ -376,16 +360,9 @@ export async function updateUserAccount(data: {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: currentProfile } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = currentProfile?.role as string
-    if (!currentProfile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { supabase, user, profile: currentProfile } = ctx
+    const callerRole = currentProfile.role as string
+    if (!['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
       return { success: false, error: 'Apenas administradores podem alterar membros da equipe.' }
     }
 

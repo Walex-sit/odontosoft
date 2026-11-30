@@ -116,10 +116,10 @@ export default function TermosDeUsoPage() {
           <section className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-6 sm:p-8">
             <h2 className="text-lg font-bold text-white mb-3 flex items-center gap-2">
               <span className="text-[var(--primary)] font-mono text-base">04.</span>
-              Prontuário Odontológico Eletrônico e Imutabilidade (CFO nº 198/2019)
+              Prontuário Odontológico Eletrônico e Imutabilidade
             </h2>
             <p className="mb-3">
-              A plataforma foi projetada segundo os preceitos da Resolução CFO nº 198/2019 e do Código de Ética Odontológica. Por imposição normativa:
+              A plataforma foi projetada com apoio às boas práticas da Resolução CFO nº 91/2009, do Código de Ética Odontológica (Resolução CFO nº 118/2012) e da Lei Federal nº 13.787/2018. Por regra do sistema:
             </p>
             <ul className="list-disc pl-5 space-y-2 text-[var(--text-secondary)]">
               <li>

@@ -994,7 +994,7 @@ export default function ConfiguracoesPage() {
                       <p className="text-xl font-extrabold text-[var(--success)] mt-1 flex items-center gap-1.5">
                         <CheckCircle2 className="h-5 w-5 text-[var(--success)]" /> Ativo
                       </p>
-                      <p className="text-xs text-[var(--text-secondary)] mt-1">LGPD & CFO Compliant</p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">Apoio à conformidade LGPD e boas práticas CFO</p>
                     </div>
                   </div>
                 </div>
