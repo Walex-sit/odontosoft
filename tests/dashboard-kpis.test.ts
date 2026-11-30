@@ -169,12 +169,13 @@ describe('KPI — calcComparecimento e AGENDA_STATUS', () => {
     expect(res).toEqual({ percentual: null, atendidos: 0, faltas: 0 })
   })
 
-  it('exclui AGENDA_STATUS.CANCELADO e reconhece apenas strings reais da Agenda', () => {
+  it('exclui AGENDA_STATUS.CANCELADO e status = null, reconhecendo apenas strings reais da Agenda', () => {
     const res = aggregateComparecimento(
       [
         { data_consulta: '2026-11-05', status: AGENDA_STATUS.ATENDIDO },
         { data_consulta: '2026-11-06', status: AGENDA_STATUS.CANCELADO },
         { data_consulta: '2026-11-07', status: AGENDA_STATUS.CONFIRMADO },
+        { data_consulta: '2026-11-08', status: null },
       ],
       TODAY,
     )
