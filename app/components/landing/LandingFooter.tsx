@@ -101,12 +101,12 @@ export default function LandingFooter() {
                 </li>
               )}
               <li>
-                <Link href="/termos" className="hover:text-[var(--text-primary)] transition-colors">
+                <Link href="/termos-de-uso" className="hover:text-[var(--text-primary)] transition-colors">
                   Termos de Uso
                 </Link>
               </li>
               <li>
-                <Link href="/privacidade" className="hover:text-[var(--text-primary)] transition-colors">
+                <Link href="/politica-de-privacidade" className="hover:text-[var(--text-primary)] transition-colors">
                   Privacidade
                 </Link>
               </li>

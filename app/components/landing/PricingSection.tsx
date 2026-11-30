@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { PLANOS_SAAS_CATALOG, TRIAL_PLAN } from '@/app/lib/plans'
-import { IS_NON_PRODUCTION_ENV } from '@/app/lib/env'
 
 interface LandingPlanCard {
   id: string
@@ -249,28 +248,6 @@ export default function PricingSection() {
           ))}
         </div>
 
-        {/* Demo Disclaimer / Notice — apenas desenvolvimento/staging, nunca em produção */}
-        {IS_NON_PRODUCTION_ENV && (
-          <div className="mt-12 text-center">
-            <p className="text-xs sm:text-sm text-[var(--text-secondary)] inline-flex items-center gap-2">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="16" x2="12" y2="12" />
-                <line x1="12" y1="8" x2="12.01" y2="8" />
-              </svg>
-              Ambiente de demonstração técnica. Nenhuma cobrança automática é realizada sem confirmação.
-            </p>
-          </div>
-        )}
       </div>
     </section>
   )

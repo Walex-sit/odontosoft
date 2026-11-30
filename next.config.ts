@@ -51,6 +51,20 @@ const securityHeaders = [
 const isDev = process.env.NODE_ENV !== 'production';
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        source: '/termos',
+        destination: '/termos-de-uso',
+        permanent: true,
+      },
+      {
+        source: '/privacidade',
+        destination: '/politica-de-privacidade',
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     const devRewrites = isDev
       ? [

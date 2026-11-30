@@ -9,7 +9,7 @@
  *  - Discreto, não intrusivo e elegante na parte inferior da tela.
  *  - Esclarece o uso de cookies estritamente necessários para autenticação/sessão.
  *  - Persiste a preferência do titular no localStorage ('odontosoft_cookie_consent').
- *  - Link direto para a Política de Privacidade (/privacidade).
+ *  - Link direto para a Política de Privacidade (/politica-de-privacidade).
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -77,7 +77,7 @@ export default function CookieConsentBanner() {
             <p className="mt-1.5 text-[var(--text-muted)] text-xs leading-relaxed">
               Utilizamos cookies essenciais para manter a segurança da sua sessão e proteger os dados clínicos da sua clínica. Saiba mais na nossa{' '}
               <Link
-                href="/privacidade"
+                href="/politica-de-privacidade"
                 className="text-[var(--primary)] font-semibold underline underline-offset-2 hover:text-[var(--primary)] "
               >
                 Política de Privacidade
@@ -93,7 +93,7 @@ export default function CookieConsentBanner() {
                 Entendi e Aceito
               </button>
               <Link
-                href="/termos"
+                href="/termos-de-uso"
                 className="px-3 py-2 rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] transition-colors"
               >
                 Termos
