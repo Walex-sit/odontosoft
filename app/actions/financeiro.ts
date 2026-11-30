@@ -68,6 +68,7 @@ interface LancamentoFinanceiro {
 interface KpisFinanceiro {
   faturamentoTotal: number;
   totalRecebido: number;
+  producaoTotal?: number;
   aReceber: number;
   inadimplencia: number;
   despesasPeriodo: number;
