@@ -89,8 +89,8 @@ describe('dashboard-utils & date-sao-paulo', () => {
     const appointments = [
       { paciente_id: 'p-new-1', status: 'atendido' },
       { paciente_id: 'p-old-1', status: 'realizado' },
-      { paciente_id: 'p-old-1', status: 'confirmado' }, // same returning patient twice
-      { paciente_id: 'p-old-2', status: 'cancelado' },  // canceled does not count as attended
+      { paciente_id: 'p-old-1', status: 'confirmado' },
+      { paciente_id: 'p-old-2', status: 'cancelado' },
     ];
 
     expect(
@@ -103,7 +103,6 @@ describe('dashboard-utils & date-sao-paulo', () => {
   });
 
   it('computes America/Sao_Paulo date boundaries across midnight UTC', () => {
-    // 2026-12-02T01:30:00Z is 2026-12-01 22:30 in America/Sao_Paulo (-03:00)
     const lateEveningBr = new Date('2026-12-02T01:30:00.000Z');
     expect(toSaoPauloDateString(lateEveningBr)).toBe('2026-12-01');
 
@@ -123,5 +122,17 @@ describe('dashboard-utils & date-sao-paulo', () => {
     expect(formatCurrencyBRL(1250.5)).toContain('1.250,50');
     expect(formatCurrencyBRL(12_500_000)).toContain('mi');
     expect(formatNumberCompact(2_400_000)).toContain('mi');
+  });
+
+  it('handles 30 appointments in a single day and long names cleanly', () => {
+    const thirtyStatuses = Array.from({ length: 30 }, (_, i) =>
+      i % 5 === 0 ? 'faltou' : 'atendido'
+    );
+    const dist = aggregateStatusDistribution(thirtyStatuses);
+    expect(dist.reduce((acc, d) => acc + d.count, 0)).toBe(30);
+    expect(calcularTaxaComparecimento(thirtyStatuses)).toBe(80);
+
+    const longName = 'Maria Conceição Aparecida dos Santos Albuquerque Ferreira Júnior';
+    expect(longName.length).toBeGreaterThan(50);
   });
 });

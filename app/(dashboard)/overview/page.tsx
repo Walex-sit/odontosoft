@@ -1,15 +1,17 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
+import { fetchDashboardAgenda } from '@/app/actions/dashboard-agenda';
 import { fetchDashboardKpis } from '@/app/actions/dashboard-kpis';
 import { fetchReceitaDespesa6Meses } from '@/app/actions/dashboard-receita-despesa';
 import { useAuth } from '@/app/components/RequireAuth';
 import { useClinica } from '@/app/contexts/ClinicaContext';
+import { AgendaDateStripWidget } from '@/app/components/dashboard/AgendaDateStripWidget';
+import { AgendaStatusAndPatientsCard } from '@/app/components/dashboard/AgendaStatusAndPatientsCard';
 import { DashboardHeader } from '@/app/components/dashboard/DashboardHeader';
 import { DashboardShell } from '@/app/components/dashboard/DashboardShell';
 import { KpiGrid } from '@/app/components/dashboard/KpiGrid';
 import { ReceitaDespesaChart } from '@/app/components/dashboard/ReceitaDespesaChart';
-import { AgendaResumoCard } from '@/app/components/dashboard/AgendaResumoCard';
 import { useDataCache } from '@/app/hooks/useDataCache';
 import type { DashboardRole } from '@/app/lib/dashboard-types';
 import type { DashboardPeriodKey } from '@/app/lib/date-sao-paulo';
@@ -49,12 +51,27 @@ export default function DashboardOverviewPage() {
     Boolean(profile) && showFinancial
   );
 
+  const agendaFetcher = useCallback(async () => {
+    const res = await fetchDashboardAgenda(period);
+    if (!res.success || !res.data) {
+      throw new Error(res.error || 'Erro ao carregar agenda e pacientes.');
+    }
+    return res.data;
+  }, [period]);
+
+  const agendaCache = useDataCache(
+    `dashboard:agenda:${period}`,
+    agendaFetcher,
+    Boolean(profile) && showClinical
+  );
+
   const handleRefreshAll = useCallback(async () => {
     await Promise.all([
       kpisCache.refresh(),
       showFinancial ? receitaDespesaCache.refresh() : Promise.resolve(),
+      showClinical ? agendaCache.refresh() : Promise.resolve(),
     ]);
-  }, [kpisCache, receitaDespesaCache, showFinancial]);
+  }, [kpisCache, receitaDespesaCache, agendaCache, showFinancial, showClinical]);
 
   const operadorNome =
     kpisCache.data?.context.operadorNome ||
@@ -78,7 +95,11 @@ export default function DashboardOverviewPage() {
         period={period}
         onPeriodChange={setPeriod}
         updatedAt={kpisCache.updatedAt}
-        isRefreshing={kpisCache.isRevalidating || receitaDespesaCache.isRevalidating}
+        isRefreshing={
+          kpisCache.isRevalidating ||
+          receitaDespesaCache.isRevalidating ||
+          agendaCache.isRevalidating
+        }
         onRefresh={handleRefreshAll}
       />
 
@@ -90,31 +111,33 @@ export default function DashboardOverviewPage() {
         onRetry={kpisCache.refresh}
       />
 
+      {showClinical && (
+        <>
+          <AgendaDateStripWidget
+            data={agendaCache.data}
+            isLoading={agendaCache.isLoading}
+            error={agendaCache.error}
+            onRetry={agendaCache.refresh}
+            className="col-span-1 md:col-span-2 xl:col-span-7"
+          />
+          <AgendaStatusAndPatientsCard
+            data={agendaCache.data}
+            role={role}
+            isLoading={agendaCache.isLoading}
+            error={agendaCache.error}
+            onRetry={agendaCache.refresh}
+            className="col-span-1 md:col-span-2 xl:col-span-5"
+          />
+        </>
+      )}
+
       {showFinancial && (
         <ReceitaDespesaChart
           data={receitaDespesaCache.data}
           isLoading={receitaDespesaCache.isLoading}
           error={receitaDespesaCache.error}
           onRetry={receitaDespesaCache.refresh}
-          className={
-            showClinical
-              ? 'col-span-1 md:col-span-2 xl:col-span-7'
-              : 'col-span-1 md:col-span-2 xl:col-span-12'
-          }
-        />
-      )}
-
-      {showClinical && (
-        <AgendaResumoCard
-          daySummary={kpisCache.data?.daySummary ?? null}
-          isLoading={kpisCache.isLoading}
-          error={kpisCache.error}
-          onRetry={kpisCache.refresh}
-          className={
-            showFinancial
-              ? 'col-span-1 md:col-span-2 xl:col-span-5'
-              : 'col-span-1 md:col-span-2 xl:col-span-12'
-          }
+          className="col-span-1 md:col-span-2 xl:col-span-12"
         />
       )}
     </DashboardShell>
