@@ -8,7 +8,6 @@ import { fetchDashboardKpis } from '@/app/actions/dashboard-kpis';
 import { fetchReceitaDespesa6Meses } from '@/app/actions/dashboard-receita-despesa';
 import { useAuth } from '@/app/components/RequireAuth';
 import { useClinica } from '@/app/contexts/ClinicaContext';
-import { AgendaDateStripWidget } from '@/app/components/dashboard/AgendaDateStripWidget';
 import { AgendaStatusAndPatientsCard } from '@/app/components/dashboard/AgendaStatusAndPatientsCard';
 import { AttentionAlertsCard } from '@/app/components/dashboard/AttentionAlertsCard';
 import { DashboardHeader } from '@/app/components/dashboard/DashboardHeader';
@@ -46,7 +45,7 @@ export default function DashboardOverviewPage() {
   const agendaFetcher = useCallback(async () => {
     const res = await fetchDashboardAgenda(period);
     if (!res.success || !res.data) {
-      throw new Error(res.error || 'Erro ao carregar agenda e pacientes.');
+      throw new Error(res.error || 'Erro ao carregar status e pacientes.');
     }
     return res.data;
   }, [period]);
@@ -93,11 +92,7 @@ export default function DashboardOverviewPage() {
     return res.data;
   }, []);
 
-  const alertsCache = useDataCache(
-    'dashboard:alerts',
-    alertsFetcher,
-    Boolean(profile)
-  );
+  const alertsCache = useDataCache('dashboard:alerts', alertsFetcher, Boolean(profile));
 
   const handleRefreshAll = useCallback(async () => {
     await Promise.all([
@@ -158,28 +153,32 @@ export default function DashboardOverviewPage() {
         onRetry={kpisCache.refresh}
       />
 
-      {/* 2. Agenda (col 7) + Rosca de Status e Pacientes (col 5) */}
+      {/* 2. Radar de Pendências & Atenção + Rosca de Status e Pacientes */}
+      <AttentionAlertsCard
+        alerts={alertsCache.data?.alerts ?? null}
+        role={role}
+        isLoading={alertsCache.isLoading}
+        error={alertsCache.error}
+        onRetry={alertsCache.refresh}
+        className={
+          showClinical
+            ? 'col-span-1 md:col-span-2 xl:col-span-7'
+            : 'col-span-1 md:col-span-2 xl:col-span-12'
+        }
+      />
+
       {showClinical && (
-        <>
-          <AgendaDateStripWidget
-            data={agendaCache.data}
-            isLoading={agendaCache.isLoading}
-            error={agendaCache.error}
-            onRetry={agendaCache.refresh}
-            className="col-span-1 md:col-span-2 xl:col-span-7"
-          />
-          <AgendaStatusAndPatientsCard
-            data={agendaCache.data}
-            role={role}
-            isLoading={agendaCache.isLoading}
-            error={agendaCache.error}
-            onRetry={agendaCache.refresh}
-            className="col-span-1 md:col-span-2 xl:col-span-5"
-          />
-        </>
+        <AgendaStatusAndPatientsCard
+          data={agendaCache.data}
+          role={role}
+          isLoading={agendaCache.isLoading}
+          error={agendaCache.error}
+          onRetry={agendaCache.refresh}
+          className="col-span-1 md:col-span-2 xl:col-span-5"
+        />
       )}
 
-      {/* 3. Análises: Área de receita (30d) + Produção por dentista + Receita x Despesa 6m */}
+      {/* 3. Análises: Área de receita (30d) + Produção por dentista + Receita x Despesa 6m + Plano */}
       {showFinancial && (
         <>
           <RevenueAreaChart
@@ -202,24 +201,16 @@ export default function DashboardOverviewPage() {
             isLoading={receitaDespesaCache.isLoading}
             error={receitaDespesaCache.error}
             onRetry={receitaDespesaCache.refresh}
-            className="col-span-1 md:col-span-2 xl:col-span-12"
+            className={
+              isAdmin
+                ? 'col-span-1 md:col-span-2 xl:col-span-7'
+                : 'col-span-1 md:col-span-2 xl:col-span-12'
+            }
           />
         </>
       )}
 
-      {/* 4. Atenção: Pendências acionáveis + Plano, uso e Primeiros passos */}
-      <AttentionAlertsCard
-        alerts={alertsCache.data?.alerts ?? null}
-        isLoading={alertsCache.isLoading}
-        error={alertsCache.error}
-        onRetry={alertsCache.refresh}
-        className={
-          isAdmin
-            ? 'col-span-1 md:col-span-2 xl:col-span-7'
-            : 'col-span-1 md:col-span-2 xl:col-span-12'
-        }
-      />
-
+      {/* 4. Plano, uso e Primeiros passos (somente admin) */}
       {isAdmin && (
         <PlanUsageAndOnboardingCard
           planUsage={alertsCache.data?.planUsage ?? null}

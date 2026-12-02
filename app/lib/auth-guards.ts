@@ -1,155 +1,197 @@
-import 'server-only';
-
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
-import { supabaseAdmin } from './supabaseAdmin';
-import type { ActiveClinicContext, DashboardRole } from './dashboard-types';
-
-const ALLOWED_DASHBOARD_ROLES = new Set<DashboardRole>([
-  'admin',
-  'admin_clinica',
-  'super_admin',
-  'financeiro',
-  'dentista',
-  'recepcao',
-]);
-
-export function normalizeDashboardRole(raw?: string | null): DashboardRole {
-  const value = (raw ?? '').trim().toLowerCase();
-  if (ALLOWED_DASHBOARD_ROLES.has(value as DashboardRole)) {
-    return value as DashboardRole;
-  }
-  return 'recepcao';
-}
-
-export function isClinicAdminRole(role: DashboardRole): boolean {
-  return role === 'admin' || role === 'admin_clinica' || role === 'super_admin';
-}
-
-export function canViewFinancialWidgets(role: DashboardRole): boolean {
-  return isClinicAdminRole(role) || role === 'financeiro';
-}
-
-export function canViewClinicalWidgets(role: DashboardRole): boolean {
-  return isClinicAdminRole(role) || role === 'dentista' || role === 'recepcao';
-}
+import 'server-only'
 
 /**
- * Validates the authenticated user session, resolves their profile & role from `user_profiles`,
- * and resolves the active clinic context (`clinicaId`, `clinicaNome`, `isSuperAdminContext`).
+ * app/lib/auth-guards.ts
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Guard de autorização e integridade do estado da clínica (SaaS Billing).
+ *
+ * Tarefa 3:
+ *  ✅ Valida sessão autenticada do usuário.
+ *  ✅ Isenção automática para super_admin e contas is_lifetime.
+ *  ✅ Consulta de status da clínica com política Fail-Closed:
+ *     Em caso de erro ao consultar, BLOQUEIA (não libera).
+ *  ✅ Bloqueia se status_assinatura = 'inadimplente' ou 'cancelado'.
+ *  ✅ Bloqueia se status_assinatura = 'trial' e trial_ends_at < now().
+ * ─────────────────────────────────────────────────────────────────────────────
  */
-export async function requireActiveClinic(
-  allowedRoles?: DashboardRole[]
-): Promise<ActiveClinicContext> {
-  const cookieStore = await cookies();
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
-            );
-          } catch {
-            // Ignored inside Server Components / read-only contexts
-          }
-        },
-      },
-    }
-  );
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+import { createServerClient } from './supabase/server'
+import type { UserRole } from './database.types'
+
+export interface ActiveClinicContext {
+  user: {
+    id: string
+    email?: string
+  }
+  profile: {
+    id: string
+    nome: string
+    role: UserRole
+    clinica_id: string | null
+    is_lifetime: boolean
+  }
+  clinica: {
+    id: string
+    nome: string
+    status_assinatura: string
+    trial_ends_at: string | null
+    ativo: boolean
+  }
+  supabase: any
+}
+
+export async function requireActiveClinic(): Promise<ActiveClinicContext> {
+  const supabase = await createServerClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
 
   if (authError || !user) {
-    throw new Error('Não autorizado: sessão inválida ou expirada.');
+    throw new Error('Não autorizado: Sessão inválida ou expirada.')
   }
 
-  const { data: profile, error: profileError } = await supabaseAdmin
+  // 1. Consulta o perfil do usuário autenticado
+  const { data: profile, error: profileError } = await supabase
     .from('user_profiles')
-    .select('id, nome, role, clinica_id')
+    .select('id, nome, role, clinica_id, is_lifetime')
     .eq('id', user.id)
-    .maybeSingle();
+    .single()
 
-  let role = normalizeDashboardRole(profile?.role);
-  const isSuperAdminEmail = user.email?.toLowerCase() === 'testealex@gmail.com';
-  if (isSuperAdminEmail && profile?.role !== 'super_admin') {
-    role = profile?.role ? normalizeDashboardRole(profile.role) : 'admin';
+  if (profileError || !profile) {
+    throw new Error('Acesso bloqueado: Perfil do usuário não encontrado.')
   }
 
-  if (profileError && !isSuperAdminEmail) {
-    throw new Error('Não autorizado: perfil não encontrado.');
-  }
+  const isSuper = profile.role === 'super_admin'
+  const isLifetime = profile.is_lifetime === true
 
-  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(role)) {
-    throw new Error('Acesso negado: perfil sem permissão para esta consulta.');
-  }
+  // super_admin sem clínica vinculada é permitido como operador global ou em contexto
+  if (!profile.clinica_id) {
+    if (isSuper) {
+      // Verificar se o super_admin selecionou um contexto ativo de clínica
+      const { data: contextRows } = await (supabase.rpc as any)('get_super_admin_context')
+      if (contextRows && contextRows.length > 0) {
+        const active = contextRows[0]
+        return {
+          user: { id: user.id, email: user.email },
+          profile: { ...profile, clinica_id: active.clinica_id } as any,
+          clinica: {
+            id: active.clinica_id,
+            nome: active.nome,
+            status_assinatura: active.status_assinatura || 'ativo',
+            trial_ends_at: null,
+            ativo: active.ativo ?? true,
+          },
+          supabase,
+        }
+      }
 
-  const cookieClinicId = cookieStore.get('active_clinica_id')?.value ?? null;
-  const clinicaId =
-    (role === 'super_admin' && cookieClinicId) ||
-    (profile?.clinica_id as string | null | undefined) ||
-    null;
-
-  let clinicaNome = 'Clínica OdontoSoft';
-  let resolvedClinicaId = clinicaId;
-
-  if (resolvedClinicaId) {
-    const { data: clinicaRow } = await supabaseAdmin
-      .from('clinicas')
-      .select('id, nome')
-      .eq('id', resolvedClinicaId)
-      .maybeSingle();
-    if (clinicaRow?.nome) {
-      clinicaNome = clinicaRow.nome;
+      return {
+        user: { id: user.id, email: user.email },
+        profile: profile as any,
+        clinica: {
+          id: '',
+          nome: 'Administração Global',
+          status_assinatura: 'ativo',
+          trial_ends_at: null,
+          ativo: true,
+        },
+        supabase,
+      }
     }
-  } else {
-    const { data: settingsRow } = await supabaseAdmin
-      .from('clinica_settings')
-      .select('clinica_id, nome_exibido, nome')
-      .limit(1)
-      .maybeSingle();
+    throw new Error('Acesso bloqueado: Usuário não vinculado a nenhuma clínica.')
+  }
 
-    if (settingsRow?.clinica_id) {
-      resolvedClinicaId = settingsRow.clinica_id;
+  // 2. Consulta o status da clínica no banco de dados
+  // REGRA: Em caso de erro na consulta, BLOQUEAR (FAIL-CLOSED)
+  const { data: clinica, error: clinicaError } = await supabase
+    .from('clinicas')
+    .select('id, nome, status_assinatura, trial_ends_at, ativo')
+    .eq('id', profile.clinica_id)
+    .single()
+
+  if (clinicaError || !clinica) {
+    throw new Error('Acesso bloqueado: Falha ao consultar o status da clínica.')
+  }
+
+  // super_admin e is_lifetime não são bloqueados por trial expirado nem inadimplência
+  if (!isSuper && !isLifetime) {
+    if (!clinica.ativo) {
+      throw new Error('Acesso bloqueado: Esta clínica está desativada no sistema.')
     }
-    if (settingsRow?.nome_exibido || settingsRow?.nome) {
-      clinicaNome = settingsRow.nome_exibido || settingsRow.nome;
-    } else {
-      const { data: fallbackClinica } = await supabaseAdmin
-        .from('clinicas')
-        .select('id, nome')
-        .limit(1)
-        .maybeSingle();
-      if (fallbackClinica) {
-        resolvedClinicaId = fallbackClinica.id;
-        clinicaNome = fallbackClinica.nome || clinicaNome;
+
+    if (clinica.status_assinatura === 'inadimplente') {
+      throw new Error(
+        '[OdontoSoft Billing] A clínica encontra-se com pendências financeiras (inadimplente). Regularize a assinatura para realizar novos cadastros.'
+      )
+    }
+
+    if (clinica.status_assinatura === 'cancelado') {
+      throw new Error(
+        '[OdontoSoft Billing] A assinatura da clínica está cancelada. Reative para realizar novos cadastros.'
+      )
+    }
+
+    if (clinica.status_assinatura === 'trial') {
+      if (clinica.trial_ends_at && new Date(clinica.trial_ends_at).getTime() < Date.now()) {
+        throw new Error(
+          '[OdontoSoft Billing] O período de avaliação gratuita (trial) desta clínica expirou. Assine um plano em Configurações > Assinatura para continuar cadastrando.'
+        )
       }
     }
   }
 
-  const rawName =
-    (profile?.nome as string | null | undefined) ||
-    (user.user_metadata?.nome as string | undefined) ||
-    (user.user_metadata?.full_name as string | undefined) ||
-    'Operador';
-
-  // Never expose email as operator name
-  const operadorNome = rawName.includes('@') ? 'Operador' : rawName;
-
   return {
-    userId: user.id,
-    operadorNome,
-    role,
-    clinicaId: resolvedClinicaId,
-    clinicaNome,
-    isSuperAdminContext: role === 'super_admin' || Boolean(cookieClinicId),
-  };
+    user: { id: user.id, email: user.email },
+    profile: profile as any,
+    clinica: clinica as any,
+    supabase,
+  }
+}
+
+/**
+ * Resolve e valida estritamente a clínica autorizada para a sessão:
+ * 1. Para usuários normais: clinica_id SEMPRE provém de profile.clinica_id (targetClinicaId é ignorado).
+ * 2. Para super_admin: clinica_id é obtido exclusivamente do contexto ativo validado no banco
+ *    (get_super_admin_context / super_admin_clinic_contexts).
+ *    Se o cliente passar targetClinicaId, este DEVE ser idêntico ao contexto ativo no banco.
+ *    Caso não coincida ou não haja contexto ativo, a operação é rejeitada (prevenção contra IDOR).
+ */
+export async function resolveAuthorizedClinicId(
+  supabase: any,
+  user: { id: string },
+  profile: { clinica_id?: string | null; role?: string },
+  targetClinicaId?: string
+): Promise<{ clinicaId: string | null; error?: string }> {
+  // 1. Usuários comuns: SEMPRE restritos à clínica vinculada em seu perfil (imune a IDOR por targetClinicaId)
+  if (profile.role !== 'super_admin') {
+    return { clinicaId: profile.clinica_id || null }
+  }
+
+  // 2. Super Admin: verificar contexto administrativo ativo validado no servidor
+  let activeContextClinicaId: string | null = null
+
+  const { data: contextRows } = await (supabase.rpc as any)('get_super_admin_context')
+  if (contextRows && contextRows.length > 0 && contextRows[0].clinica_id) {
+    activeContextClinicaId = contextRows[0].clinica_id
+  } else {
+    const { data: ctx } = await supabase
+      .from('super_admin_clinic_contexts')
+      .select('clinica_id')
+      .eq('user_id', user.id)
+      .maybeSingle()
+    if (ctx?.clinica_id) {
+      activeContextClinicaId = ctx.clinica_id
+    }
+  }
+
+  // Se o Super Admin não possui contexto de clínica ativo no servidor
+  if (!activeContextClinicaId) {
+    return { clinicaId: null }
+  }
+
+  // 3. Prevenção estrita contra IDOR: se o cliente enviou targetClinicaId,
+  // este OBRIGATORIAMENTE deve ser idêntico ao contexto ativo validado no servidor
+  if (targetClinicaId && targetClinicaId !== activeContextClinicaId) {
+    return { clinicaId: null, error: 'Acesso negado: Contexto de clínica não autorizado.' }
+  }
+
+  return { clinicaId: activeContextClinicaId }
 }

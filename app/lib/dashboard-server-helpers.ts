@@ -1,6 +1,60 @@
 import 'server-only';
 
+import { requireActiveClinic } from './auth-guards';
+import type { ActiveClinicContext, DashboardRole } from './dashboard-types';
 import { supabaseAdmin } from './supabaseAdmin';
+
+const ALLOWED_DASHBOARD_ROLES = new Set<DashboardRole>([
+  'admin',
+  'admin_clinica',
+  'super_admin',
+  'financeiro',
+  'dentista',
+  'recepcao',
+]);
+
+export function normalizeDashboardRole(raw?: string | null): DashboardRole {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (ALLOWED_DASHBOARD_ROLES.has(value as DashboardRole)) {
+    return value as DashboardRole;
+  }
+  return 'recepcao';
+}
+
+export function isClinicAdminRole(role: DashboardRole): boolean {
+  return role === 'admin' || role === 'admin_clinica' || role === 'super_admin';
+}
+
+export function canViewFinancialWidgets(role: DashboardRole): boolean {
+  return isClinicAdminRole(role) || role === 'financeiro';
+}
+
+export function canViewClinicalWidgets(role: DashboardRole): boolean {
+  return isClinicAdminRole(role) || role === 'dentista' || role === 'recepcao';
+}
+
+export async function requireDashboardClinic(
+  allowedRoles?: DashboardRole[]
+): Promise<ActiveClinicContext> {
+  const ctx = await requireActiveClinic();
+  const role = normalizeDashboardRole(ctx.profile.role);
+
+  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(role)) {
+    throw new Error('Acesso negado: perfil sem permissão para esta consulta.');
+  }
+
+  const rawName = ctx.profile.nome || 'Operador';
+  const operadorNome = rawName.includes('@') ? 'Operador' : rawName;
+
+  return {
+    userId: ctx.user.id,
+    operadorNome,
+    role,
+    clinicaId: ctx.clinica.id || ctx.profile.clinica_id || null,
+    clinicaNome: ctx.clinica.nome || 'Clínica OdontoSoft',
+    isSuperAdminContext: role === 'super_admin' && Boolean(ctx.clinica.id),
+  };
+}
 
 export interface ClinicQueryResult<T> {
   data: T[];
@@ -20,11 +74,6 @@ export interface ClinicFilterQuery {
   limit(count: number): ClinicFilterQuery;
 }
 
-/**
- * Executes a read-only select against a Supabase table, applying `clinica_id`
- * when available and gracefully falling back if the table does not yet have
- * a `clinica_id` column in this environment.
- */
 export async function selectWithClinicScope<T>(
   table: string,
   columns: string,
@@ -32,7 +81,7 @@ export async function selectWithClinicScope<T>(
   applyFilters: (query: ClinicFilterQuery) => unknown
 ): Promise<ClinicQueryResult<T>> {
   const buildQuery = (withClinic: boolean) => {
-    let q = supabaseAdmin.from(table).select(columns) as unknown as ClinicFilterQuery;
+    let q = supabaseAdmin.from(table as never).select(columns) as unknown as ClinicFilterQuery;
     if (withClinic && clinicaId) {
       q = q.eq('clinica_id', clinicaId);
     }

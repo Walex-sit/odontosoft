@@ -6,6 +6,32 @@ import { UserRole } from '../components/RequireAuth'
  * Usar prefixo: /pacientes cobre /pacientes, /pacientes/novo, etc.
  */
 export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
+  super_admin: [
+    '/admin',
+    '/overview',
+    '/agenda',
+    '/pacientes',
+    '/patients',
+    '/prontuarios',
+    '/financeiro',
+    '/despesas',
+    '/fluxo-caixa',
+    '/fornecedores',
+    '/compras',
+    '/notas-fiscais',
+    '/usuarios',
+    '/logs',
+    '/assinatura',
+    '/minha-conta',
+    '/messages',
+    '/establishment',
+    '/configuracoes',
+    '/estoque',
+    '/comissoes',
+    '/performance',
+    '/regua-cobranca',
+    '/planos-tratamento',
+  ],
   admin: [
     '/overview',
     '/agenda',
@@ -23,11 +49,36 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     '/assinatura',
     '/minha-conta',
     '/messages',
-    '/controle-de-protese',
     '/establishment',
     '/configuracoes',
     '/estoque',
     '/comissoes',
+    '/performance',
+    '/regua-cobranca',
+    '/planos-tratamento',
+  ],
+  admin_clinica: [
+    '/overview',
+    '/agenda',
+    '/pacientes',
+    '/patients',
+    '/prontuarios',
+    '/financeiro',
+    '/despesas',
+    '/fluxo-caixa',
+    '/fornecedores',
+    '/compras',
+    '/notas-fiscais',
+    '/usuarios',
+    '/logs',
+    '/assinatura',
+    '/minha-conta',
+    '/messages',
+    '/establishment',
+    '/configuracoes',
+    '/estoque',
+    '/comissoes',
+    '/performance',
     '/regua-cobranca',
     '/planos-tratamento',
   ],
@@ -39,7 +90,6 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     '/prontuarios',
     '/minha-conta',
     '/messages',
-    '/controle-de-protese',
     '/estoque',
     '/planos-tratamento',
   ],
@@ -57,6 +107,7 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     '/overview',
     '/financeiro',
     '/comissoes',
+    '/performance',
     '/regua-cobranca',
     '/minha-conta',
   ],
@@ -65,9 +116,17 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
 /**
  * Retorna true se o role tem acesso à rota fornecida.
  * Compara por prefixo para cobrir sub-rotas (ex: /pacientes/123).
+ * Suporta também o prefixo /dashboard (ex: /dashboard/pacientes -> /pacientes).
  */
 export function canAccess(role: UserRole | undefined, pathname: string): boolean {
   if (!role) return false
   const allowed = ROUTE_PERMISSIONS[role] ?? []
-  return allowed.some((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'))
+  const pathWithoutQuery = (pathname || '').split('?')[0]
+  const normalizedPath = pathWithoutQuery === '/dashboard'
+    ? '/overview'
+    : pathWithoutQuery.startsWith('/dashboard/')
+      ? pathWithoutQuery.replace(/^\/dashboard/, '')
+      : pathWithoutQuery
+
+  return allowed.some((prefix) => normalizedPath === prefix || normalizedPath.startsWith(prefix + '/'))
 }

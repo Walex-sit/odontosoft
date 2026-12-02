@@ -1,149 +1,210 @@
 'use server'
 
-import { createClient } from '@supabase/supabase-js'
-import { supabase as defaultClient } from '@/app/lib/supabaseClient'
+/**
+ * app/actions/agenda.ts
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Gerenciamento de agendamentos.
+ *
+ * Segurança (T001):
+ *  ✅ Usa createServerClient() — autenticado via JWT/cookie → RLS ativo.
+ *  ✅ clinica_id injetado pelo banco via trigger set_clinica_id().
+ *  ✅ Sem fallback de schema — erros de coluna inexistente são propagados.
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
 
-function getClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (url && serviceKey) {
-    return createClient(url, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
-  }
-  return defaultClient
+import { createServerClient } from '@/app/lib/supabase/server'
+import { requireActiveClinic } from '@/app/lib/auth-guards'
+import { AGENDA_STATUS } from '@/app/lib/agenda-status'
+
+interface AgendamentoPayload {
+  paciente_id: string
+  dentista_id: string
+  data_consulta: string
+  hora_consulta: string
+  hora_fim?: string | null
+  procedimento?: string | null
+  observacoes?: string | null
+  status?: string
 }
 
-export async function createAgendamento(payload: any) {
-  const supabase = getClient()
+export async function createAgendamento(
+  payload: AgendamentoPayload
+): Promise<{ success: boolean; id?: string; error?: string }> {
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
 
-  // 1. Checagem de Conflito de Horário resiliente a colunas faltantes
-  let conflitos: any[] = []
+  const supabase = await createServerClient()
+
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return { success: false, error: 'Não autorizado: sessão inválida.' }
+  }
+
+  // Obtém o clinica_id do utilizador autenticado — isolamento de tenant obrigatório
+  const { data: profile, error: profileError } = await supabase
+    .from('user_profiles')
+    .select('clinica_id')
+    .eq('id', user.id)
+    .single()
+
+  if (profileError || !profile?.clinica_id) {
+    return { success: false, error: 'Perfil sem clínica associada. Contacte o suporte.' }
+  }
+
+  const clinicaId = profile.clinica_id
+
+  // 1. Checagem de conflito de horário — filtrada por clinica_id
   const { data: conflitosData, error: conflitoError } = await supabase
     .from('agendamentos')
     .select('id, hora_consulta, hora_fim')
+    .eq('clinica_id', clinicaId)
     .eq('dentista_id', payload.dentista_id)
     .eq('data_consulta', payload.data_consulta)
-    .neq('status', 'cancelado')
+    .neq('status', AGENDA_STATUS.CANCELADO)
 
-  if (conflitoError && (conflitoError.message.includes('hora_fim') || conflitoError.message.includes('column'))) {
-    // Se a coluna hora_fim ainda não existe no banco, busca sem ela
-    const { data: fallbackData } = await supabase
-      .from('agendamentos')
-      .select('id, hora_consulta')
-      .eq('dentista_id', payload.dentista_id)
-      .eq('data_consulta', payload.data_consulta)
-      .neq('status', 'cancelado')
-    conflitos = fallbackData || []
-  } else {
-    conflitos = conflitosData || []
+  if (conflitoError) {
+    console.error('[agenda.createAgendamento] Erro ao verificar conflitos:', conflitoError.message)
+    return { success: false, error: conflitoError.message }
   }
 
-  // Verifica sobreposição de horários localmente se hora_fim estiver disponível
+  const conflitos = conflitosData ?? []
+
+  // Verifica sobreposição de horários se hora_fim estiver disponível
   if (conflitos.length > 0 && payload.hora_fim) {
     const newStart = payload.hora_consulta
     const newEnd = payload.hora_fim
-    
+
     for (const ag of conflitos) {
       if (!ag.hora_fim) continue
-      const exStart = ag.hora_consulta
-      const exEnd = ag.hora_fim
-      
-      if (newStart < exEnd && newEnd > exStart) {
-        return { success: false, error: 'Conflito de horário! O dentista selecionado já possui um agendamento neste horário.' }
+      if (newStart < ag.hora_fim && newEnd > ag.hora_consulta) {
+        return {
+          success: false,
+          error: 'Conflito de horário! O dentista selecionado já possui um agendamento neste horário.',
+        }
       }
     }
   }
 
-  // 2. Tenta inserir todos os campos
-  const insertData: any = {
-    paciente_id: payload.paciente_id,
-    dentista_id: payload.dentista_id,
-    data_consulta: payload.data_consulta,
-    hora_consulta: payload.hora_consulta,
-    hora_fim: payload.hora_fim,
-    procedimento: payload.procedimento,
-    observacoes: payload.observacoes,
-    status: payload.status || 'agendado'
-  }
-
+  // 2. Insere o agendamento com clinica_id explícito (não depende apenas do trigger)
   const { data, error } = await supabase
     .from('agendamentos')
-    .insert([insertData])
+    .insert([{
+      clinica_id: clinicaId,
+      paciente_id: payload.paciente_id,
+      dentista_id: payload.dentista_id,
+      data_consulta: payload.data_consulta,
+      hora_consulta: payload.hora_consulta,
+      hora_fim: payload.hora_fim ?? null,
+      procedimento: payload.procedimento ?? null,
+      observacoes: payload.observacoes ?? null,
+      status: payload.status ?? AGENDA_STATUS.AGENDADO,
+    }])
     .select('id')
     .single()
 
   if (error) {
-    // Se falhar por causa de coluna inexistente no Supabase, tenta sem as colunas novas
-    if (error.message.includes('hora_fim') || error.message.includes('observacoes') || error.message.includes('column')) {
-      delete insertData.hora_fim
-      delete insertData.observacoes
-      
-      const { data: fbData, error: fbError } = await supabase
-        .from('agendamentos')
-        .insert([insertData])
-        .select('id')
-        .single()
-
-      if (fbError) {
-        return { success: false, error: fbError.message }
-      }
-      return { success: true, id: fbData.id }
-    }
-
+    console.error('[agenda.createAgendamento] Erro:', error.message)
     return { success: false, error: error.message }
   }
 
   return { success: true, id: data.id }
 }
 
-export async function updateAgendamentoStatus(id: string, status: string) {
-  const supabase = getClient()
+export async function updateAgendamentoStatus(
+  id: string,
+  status: string
+): Promise<{ success: boolean; error?: string }> {
+  if (!id) return { success: false, error: 'ID de agendamento não informado.' }
+
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
+  const supabase = await createServerClient()
+
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return { success: false, error: 'Não autorizado.' }
+  }
+
+  // Isola o update ao tenant do utilizador autenticado (previne IDOR cross-tenant)
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('clinica_id')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile?.clinica_id) {
+    return { success: false, error: 'Perfil sem clínica associada.' }
+  }
+
   const { error } = await supabase
     .from('agendamentos')
     .update({ status })
     .eq('id', id)
-    
+    .eq('clinica_id', profile.clinica_id)
+
   if (error) {
+    console.error('[agenda.updateAgendamentoStatus] Erro:', error.message)
     return { success: false, error: error.message }
   }
+
   return { success: true }
 }
 
-export async function updateAgendamento(id: string, payload: any) {
-  const supabase = getClient()
-  const updateData: any = {
-    dentista_id: payload.dentista_id,
-    data_consulta: payload.data_consulta,
-    hora_consulta: payload.hora_consulta,
-    hora_fim: payload.hora_fim,
-    procedimento: payload.procedimento,
-    observacoes: payload.observacoes,
-    status: payload.status
+export async function updateAgendamento(
+  id: string,
+  payload: AgendamentoPayload
+): Promise<{ success: boolean; error?: string }> {
+  if (!id) return { success: false, error: 'ID de agendamento não informado.' }
+
+  try {
+    await requireActiveClinic()
+  } catch (guardErr: any) {
+    return { success: false, error: guardErr.message }
+  }
+
+  const supabase = await createServerClient()
+
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return { success: false, error: 'Não autorizado.' }
+  }
+
+  // Isola o update ao tenant do utilizador autenticado (previne IDOR cross-tenant)
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('clinica_id')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile?.clinica_id) {
+    return { success: false, error: 'Perfil sem clínica associada.' }
   }
 
   const { error } = await supabase
     .from('agendamentos')
-    .update(updateData)
+    .update({
+      dentista_id: payload.dentista_id,
+      data_consulta: payload.data_consulta,
+      hora_consulta: payload.hora_consulta,
+      hora_fim: payload.hora_fim ?? null,
+      procedimento: payload.procedimento ?? null,
+      observacoes: payload.observacoes ?? null,
+      status: payload.status,
+    })
     .eq('id', id)
+    .eq('clinica_id', profile.clinica_id)
 
   if (error) {
-    if (error.message.includes('hora_fim') || error.message.includes('observacoes') || error.message.includes('column')) {
-      delete updateData.hora_fim
-      delete updateData.observacoes
-
-      const { error: fbError } = await supabase
-        .from('agendamentos')
-        .update(updateData)
-        .eq('id', id)
-
-      if (fbError) {
-        return { success: false, error: fbError.message }
-      }
-      return { success: true }
-    }
-
+    console.error('[agenda.updateAgendamento] Erro:', error.message)
     return { success: false, error: error.message }
   }
+
   return { success: true }
 }

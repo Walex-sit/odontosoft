@@ -4,9 +4,9 @@ import {
   canViewClinicalWidgets,
   canViewFinancialWidgets,
   isClinicAdminRole,
-  requireActiveClinic,
-} from '@/app/lib/auth-guards';
-import { selectWithClinicScope } from '@/app/lib/dashboard-server-helpers';
+  requireDashboardClinic as requireActiveClinic,
+  selectWithClinicScope,
+} from '@/app/lib/dashboard-server-helpers';
 import type {
   ClinicPlanUsage,
   DashboardAlertItem,
@@ -30,6 +30,11 @@ interface PacienteLgpdRow {
 }
 
 interface ReceitaPendenteRow {
+  id: string;
+  status: string | null;
+}
+
+interface DespesaPendenteRow {
   id: string;
   status: string | null;
 }
@@ -63,16 +68,20 @@ export async function fetchDashboardAlerts(): Promise<{
     const isAdmin = isClinicAdminRole(context.role);
     const showFinancial = canViewFinancialWidgets(context.role);
     const showClinical = canViewClinicalWidgets(context.role);
+    const isDentist = context.role === 'dentista';
+    const isReception = context.role === 'recepcao';
 
     const [
       estoqueRes,
       pacientesRes,
       receitasRes,
+      despesasRes,
       agendaPassadaRes,
+      agendaFuturaRes,
       equipeRes,
       clinicaRes,
     ] = await Promise.all([
-      showClinical
+      isAdmin
         ? selectWithClinicScope<EstoqueRow>(
             'estoque',
             'id, quantidade, minimo',
@@ -80,7 +89,7 @@ export async function fetchDashboardAlerts(): Promise<{
             (q) => q.limit(1000)
           ).catch(() => ({ data: [] as EstoqueRow[], error: null }))
         : Promise.resolve({ data: [] as EstoqueRow[], error: null }),
-      showClinical && context.role !== 'dentista'
+      isAdmin && !isDentist
         ? selectWithClinicScope<PacienteLgpdRow>(
             'pacientes',
             'id, lgpd_aceite',
@@ -96,6 +105,14 @@ export async function fetchDashboardAlerts(): Promise<{
             (q) => q.limit(5000)
           )
         : Promise.resolve({ data: [] as ReceitaPendenteRow[], error: null }),
+      showFinancial
+        ? selectWithClinicScope<DespesaPendenteRow>(
+            'despesas',
+            'id, status',
+            context.clinicaId,
+            (q) => q.limit(5000)
+          )
+        : Promise.resolve({ data: [] as DespesaPendenteRow[], error: null }),
       showClinical
         ? selectWithClinicScope<AgendamentoPendenteRow>(
             'agendamentos',
@@ -103,10 +120,24 @@ export async function fetchDashboardAlerts(): Promise<{
             context.clinicaId,
             (q) => {
               let query = q.lt('data_consulta', todayStr);
-              if (context.role === 'dentista') {
+              if (isDentist) {
                 query = query.eq('dentista_id', context.userId);
               }
               return query.limit(2000);
+            }
+          )
+        : Promise.resolve({ data: [] as AgendamentoPendenteRow[], error: null }),
+      showClinical
+        ? selectWithClinicScope<AgendamentoPendenteRow>(
+            'agendamentos',
+            'id, status, data_consulta, dentista_id',
+            context.clinicaId,
+            (q) => {
+              let query = q.gte('data_consulta', todayStr);
+              if (isDentist) {
+                query = query.eq('dentista_id', context.userId);
+              }
+              return query.limit(1000);
             }
           )
         : Promise.resolve({ data: [] as AgendamentoPendenteRow[], error: null }),
@@ -129,7 +160,105 @@ export async function fetchDashboardAlerts(): Promise<{
 
     const alerts: DashboardAlertItem[] = [];
 
-    if (showClinical && !estoqueRes.error) {
+    if (showFinancial && !receitasRes.error) {
+      const pendentes = receitasRes.data.filter((r) => {
+        const st = (r.status ?? '').trim().toLowerCase();
+        return st === 'pendente' || st === 'aberto' || st === 'aguardando';
+      }).length;
+      if (pendentes > 0) {
+        alerts.push({
+          id: 'receitas-pendentes',
+          category: 'receitas',
+          title: 'Cobranças e receitas pendentes',
+          description: `${pendentes} ${pendentes === 1 ? 'lançamento aguardando' : 'lançamentos aguardando'} recebimento.`,
+          count: pendentes,
+          severity: 'warning',
+          href: '/financeiro',
+          actionLabel: 'Abrir financeiro',
+        });
+      }
+    }
+
+    if (showFinancial && !despesasRes.error) {
+      const despPendentes = despesasRes.data.filter((d) => {
+        const st = (d.status ?? '').trim().toLowerCase();
+        return st === 'pendente' || st === 'aberto' || st === 'aguardando';
+      }).length;
+      if (despPendentes > 0) {
+        alerts.push({
+          id: 'despesas-pendentes',
+          category: 'despesas',
+          title: 'Contas a pagar pendentes',
+          description: `${despPendentes} ${despPendentes === 1 ? 'despesa pendente' : 'despesas pendentes'} de baixa.`,
+          count: despPendentes,
+          severity: 'warning',
+          href: '/despesas',
+          actionLabel: 'Ver despesas',
+        });
+      }
+    }
+
+    if (showClinical && !agendaFuturaRes.error) {
+      if (isDentist) {
+        const hojePendentes = agendaFuturaRes.data.filter((a) => {
+          const st = (a.status ?? '').trim().toLowerCase();
+          return (
+            a.data_consulta === todayStr &&
+            (!st || st === 'agendado' || st === 'confirmado' || st === 'aguardando' || st === 'espera')
+          );
+        }).length;
+        if (hojePendentes > 0) {
+          alerts.push({
+            id: 'proximos-atendimentos',
+            category: 'proximos_atendimentos',
+            title: 'Seus atendimentos de hoje',
+            description: `${hojePendentes} ${hojePendentes === 1 ? 'consulta prevista' : 'consultas previstas'} para hoje.`,
+            count: hojePendentes,
+            severity: 'info',
+            href: '/agenda',
+            actionLabel: 'Abrir agenda',
+          });
+        }
+      } else if (isAdmin || isReception) {
+        const aguardandoConfirmacao = agendaFuturaRes.data.filter((a) => {
+          const st = (a.status ?? '').trim().toLowerCase();
+          return !st || st === 'agendado';
+        }).length;
+        if (aguardandoConfirmacao > 0) {
+          alerts.push({
+            id: 'confirmacao-agenda',
+            category: 'confirmacao_agenda',
+            title: 'Consultas aguardando confirmação',
+            description: `${aguardandoConfirmacao} ${aguardandoConfirmacao === 1 ? 'horário futuro ainda sem' : 'horários futuros ainda sem'} confirmação.`,
+            count: aguardandoConfirmacao,
+            severity: 'warning',
+            href: '/agenda',
+            actionLabel: 'Confirmar agenda',
+          });
+        }
+      }
+    }
+
+    if (showClinical && !agendaPassadaRes.error) {
+      const semBaixa = agendaPassadaRes.data.filter((a) => {
+        const st = (a.status ?? '').trim().toLowerCase();
+        return !st || st === 'agendado' || st === 'confirmado' || st === 'aguardando' || st === 'espera';
+      }).length;
+      if (semBaixa > 0) {
+        alerts.push({
+          id: 'consultas-sem-baixa',
+          category: 'consultas_sem_baixa',
+          title: 'Consultas passadas sem baixa',
+          description: `${semBaixa} ${semBaixa === 1 ? 'consulta anterior' : 'consultas anteriores'} sem atualização de status.`,
+          count: semBaixa,
+          severity: 'critical',
+          href: '/agenda',
+          actionLabel: 'Atualizar agenda',
+        });
+      }
+    }
+
+    if (isAdmin && !estoqueRes.error) {
       const baixoMinimo = estoqueRes.data.filter((item) => {
         const qty = Number(item.quantidade ?? 0);
         const min = Number(item.minimo ?? item.quantidade_minima ?? 0);
@@ -150,7 +279,7 @@ export async function fetchDashboardAlerts(): Promise<{
       }
     }
 
-    if (showClinical && context.role !== 'dentista' && !pacientesRes.error) {
+    if (isAdmin && !pacientesRes.error) {
       const lgpdPendentes = pacientesRes.data.filter((p) => p.lgpd_aceite !== true).length;
       if (lgpdPendentes > 0) {
         alerts.push({
@@ -162,44 +291,6 @@ export async function fetchDashboardAlerts(): Promise<{
           severity: 'info',
           href: '/pacientes',
           actionLabel: 'Revisar pacientes',
-        });
-      }
-    }
-
-    if (showFinancial && !receitasRes.error) {
-      const pendentes = receitasRes.data.filter((r) => {
-        const st = (r.status ?? '').trim().toLowerCase();
-        return st === 'pendente' || st === 'aberto' || st === 'aguardando';
-      }).length;
-      if (pendentes > 0) {
-        alerts.push({
-          id: 'receitas-pendentes',
-          category: 'receitas',
-          title: 'Receitas pendentes',
-          description: `${pendentes} ${pendentes === 1 ? 'lançamento aguardando' : 'lançamentos aguardando'} recebimento.`,
-          count: pendentes,
-          severity: 'warning',
-          href: '/financeiro',
-          actionLabel: 'Abrir financeiro',
-        });
-      }
-    }
-
-    if (showClinical && !agendaPassadaRes.error) {
-      const semBaixa = agendaPassadaRes.data.filter((a) => {
-        const st = (a.status ?? '').trim().toLowerCase();
-        return !st || st === 'agendado' || st === 'confirmado' || st === 'aguardando';
-      }).length;
-      if (semBaixa > 0) {
-        alerts.push({
-          id: 'consultas-sem-baixa',
-          category: 'consultas_sem_baixa',
-          title: 'Consultas passadas sem baixa',
-          description: `${semBaixa} ${semBaixa === 1 ? 'consulta anterior' : 'consultas anteriores'} sem atualização de status.`,
-          count: semBaixa,
-          severity: 'critical',
-          href: '/agenda',
-          actionLabel: 'Atualizar agenda',
         });
       }
     }
@@ -261,7 +352,6 @@ export async function fetchDashboardAlerts(): Promise<{
         },
       ];
 
-      // Only show onboarding widget when there are real incomplete steps
       if (candidateSteps.some((step) => !step.completed)) {
         onboardingSteps = candidateSteps;
       }

@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../components/RequireAuth'
+import { getCached, setCached, invalidateCache } from '../lib/cache'
 
 interface ClinicaData {
   id: string
@@ -15,126 +16,106 @@ interface ClinicaData {
 interface ClinicaContextType {
   clinica: ClinicaData | null
   loading: boolean
+  isSuperAdminContext: boolean
   refreshClinica: () => Promise<void>
 }
 
 const ClinicaContext = createContext<ClinicaContextType>({
   clinica: null,
   loading: true,
-  refreshClinica: async () => {},
+  isSuperAdminContext: false,
+  refreshClinica: async () => { },
 })
 
 export const useClinica = () => useContext(ClinicaContext)
 
 export function ClinicaProvider({ children }: { children: React.ReactNode }) {
   const { session } = useAuth()
-  const [clinica, setClinica] = useState<ClinicaData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const cachedClinica = getCached<ClinicaData>('clinica:info')
+  const [clinica, setClinica] = useState<ClinicaData | null>(cachedClinica)
+  const [isSuperAdminContext, setIsSuperAdminContext] = useState(false)
+  const [loading, setLoading] = useState(cachedClinica === null)
 
-  useEffect(() => {
-    let mounted = true
+  const fetchClinicaData = async () => {
+    if (!session?.user?.id) {
+      setLoading(false)
+      return
+    }
 
-    async function fetchClinicaData() {
-      if (!session) {
-        if (mounted) setLoading(false)
+    try {
+      // 1. Obter clinica_id e role do perfil do usuário autenticado (isolamento multi-tenant obrigatório)
+      const { data: profile } = await supabase
+        .from('user_profiles')
+        .select('clinica_id, role')
+        .eq('id', session.user.id)
+        .maybeSingle()
+
+      let targetClinicaId = profile?.clinica_id
+      let isSuperAdminCtx = false
+
+      // Para super_admin sem clínica fixa: verificar se há contexto administrativo ativo
+      if (!targetClinicaId && profile?.role === 'super_admin') {
+        const { data: ctx } = await supabase
+          .from('super_admin_clinic_contexts')
+          .select('clinica_id')
+          .eq('user_id', session.user.id)
+          .maybeSingle()
+
+        if (ctx?.clinica_id) {
+          targetClinicaId = ctx.clinica_id
+          isSuperAdminCtx = true
+        }
+      }
+
+      setIsSuperAdminContext(isSuperAdminCtx)
+
+      if (!targetClinicaId) {
+        setClinica(null)
+        setLoading(false)
         return
       }
 
-      try {
-        // Buscar nome da tabela clinicas
-        const { data: clinicaData } = await supabase
+      // 2. Buscar em paralelo os dados da clínica e as configurações de visualização
+      const [clinicaRes, settingsRes] = await Promise.all([
+        supabase
           .from('clinicas')
           .select('id, nome')
-          .limit(1)
-          .maybeSingle()
-
-        // Buscar logo e nome_exibido da tabela clinica_settings
-        const { data: settingsData } = await supabase
+          .eq('id', targetClinicaId)
+          .maybeSingle(),
+        supabase
           .from('clinica_settings')
           .select('logo_url, nome_exibido')
-          .limit(1)
-          .maybeSingle()
+          .eq('clinica_id', targetClinicaId)
+          .maybeSingle(),
+      ])
 
-        if (mounted) {
-          setClinica({
-            id: clinicaData?.id || '',
-            nome: clinicaData?.nome || '',
-            logo_url: settingsData?.logo_url || null,
-            nome_exibido: settingsData?.nome_exibido || null,
-          })
-          setLoading(false)
-        }
-      } catch (error) {
-        console.error('Erro ao buscar dados da clínica:', error)
-        if (mounted) setLoading(false)
+      const clinicInfo: ClinicaData = {
+        id: clinicaRes.data?.id || targetClinicaId,
+        nome: clinicaRes.data?.nome || '',
+        logo_url: settingsRes.data?.logo_url || null,
+        nome_exibido: settingsRes.data?.nome_exibido || null,
       }
-    }
 
-    fetchClinicaData()
-
-    // Monitorar mudanças em clinicas
-    const channelClinicas = supabase
-      .channel('clinicas_changes_ctx')
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'clinicas' },
-        (payload: any) => {
-          if (payload.new && payload.new.nome !== undefined) {
-            setClinica((prev) => ({
-              id: prev?.id || payload.new.id,
-              nome: payload.new.nome,
-              logo_url: prev?.logo_url || null,
-              nome_exibido: prev?.nome_exibido || null,
-            }))
-          }
-        }
-      )
-      .subscribe()
-
-    // Monitorar mudanças em clinica_settings
-    const channelSettings = supabase
-      .channel('clinica_settings_changes_ctx')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'clinica_settings' },
-        (payload: any) => {
-          if (payload.new) {
-            setClinica((prev) => ({
-              id: prev?.id || '',
-              nome: prev?.nome || '',
-              logo_url: payload.new.logo_url !== undefined ? payload.new.logo_url : (prev?.logo_url || null),
-              nome_exibido: payload.new.nome_exibido !== undefined ? payload.new.nome_exibido : (prev?.nome_exibido || null),
-            }))
-          }
-        }
-      )
-      .subscribe()
-
-    return () => {
-      mounted = false
-      supabase.removeChannel(channelClinicas)
-      supabase.removeChannel(channelSettings)
-    }
-  }, [session])
-
-  const refreshClinica = async () => {
-    if (!session) return
-    try {
-      const { data: clinicaData } = await supabase.from('clinicas').select('id, nome').limit(1).maybeSingle()
-      const { data: settingsData } = await supabase.from('clinica_settings').select('logo_url, nome_exibido').limit(1).maybeSingle()
-      setClinica({
-        id: clinicaData?.id || '',
-        nome: clinicaData?.nome || '',
-        logo_url: settingsData?.logo_url || null,
-        nome_exibido: settingsData?.nome_exibido || null,
-      })
-    } catch (err) {
-      console.error('Erro no refreshClinica:', err)
+      setCached('clinica:info', clinicInfo)
+      setClinica(clinicInfo)
+      setLoading(false)
+    } catch (error) {
+      console.error('Erro ao buscar dados da clínica:', error)
+      setLoading(false)
     }
   }
 
+  useEffect(() => {
+    fetchClinicaData()
+  }, [session?.user?.id])
+
+  const refreshClinica = async () => {
+    invalidateCache('clinica:info')
+    await fetchClinicaData()
+  }
+
   return (
-    <ClinicaContext.Provider value={{ clinica, loading, refreshClinica }}>
+    <ClinicaContext.Provider value={{ clinica, loading, isSuperAdminContext, refreshClinica }}>
       {children}
     </ClinicaContext.Provider>
   )

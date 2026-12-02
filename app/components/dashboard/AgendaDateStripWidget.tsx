@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
-import { AGENDA_STATUS } from '@/app/lib/agenda-status';
+import { AGENDA_STATUS_META } from '@/app/lib/agenda-status';
 import type { DashboardAgendaPayload } from '@/app/lib/dashboard-types';
 import { buildDateStrip, toSaoPauloDateString } from '@/app/lib/date-sao-paulo';
 import { WidgetCard } from './WidgetCard';
@@ -199,7 +199,7 @@ export function AgendaDateStripWidget({
       ) : (
         <div className="max-h-[296px] overflow-y-auto pr-1 space-y-2">
           {dayAppointments.map((appt) => {
-            const statusMeta = AGENDA_STATUS[appt.status];
+            const statusMeta = AGENDA_STATUS_META[appt.status];
             return (
               <div
                 key={appt.id}

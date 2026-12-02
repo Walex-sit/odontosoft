@@ -1,11 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { X, Loader2, ShieldCheck, FileText } from 'lucide-react'
-import { supabase } from '../lib/supabaseClient'
+import { X, Loader2, FileText, ShieldCheck } from 'lucide-react'
 import { createPatient } from '@/app/actions/pacientes'
 import { toast } from 'sonner'
 import { useAuth } from '@/app/components/RequireAuth'
+import { mascaraCpf, validarCpf } from '@/app/lib/cpfUtils'
+import { gerarPdfTermoLGPD } from '@/app/lib/gerarPdfTermoLGPD'
 
 interface NovoPacienteSlideOverProps {
   isOpen: boolean
@@ -15,6 +16,7 @@ interface NovoPacienteSlideOverProps {
 
 export default function NovoPacienteSlideOver({ isOpen, onClose, onSuccess }: NovoPacienteSlideOverProps) {
   const [loading, setLoading] = useState(false)
+  const [gerandoPdf, setGerandoPdf] = useState(false)
   const { profile } = useAuth()
 
   // DADOS PESSOAIS
@@ -23,6 +25,7 @@ export default function NovoPacienteSlideOver({ isOpen, onClose, onSuccess }: No
   const [rg, setRg] = useState('')
   const [dataNascimento, setDataNascimento] = useState('')
   const [genero, setGenero] = useState('')
+  const [lgpdAceite, setLgpdAceite] = useState(false)
 
   // CONTATO
   const [telefone, setTelefone] = useState('')
@@ -36,11 +39,45 @@ export default function NovoPacienteSlideOver({ isOpen, onClose, onSuccess }: No
   const [bairro, setBairro] = useState('')
   const [cidade, setCidade] = useState('')
 
-  // LGPD
-  const [lgpdAceite, setLgpdAceite] = useState(false)
-  const [showTermoModal, setShowTermoModal] = useState(false)
-
   if (!isOpen) return null
+
+  // Derivações de estado
+  const cpfValido = validarCpf(cpf)
+  const nomePreenchido = nome.trim().length >= 3
+  const podePdf = nomePreenchido && cpfValido
+  const cpfCompleto = cpf.replace(/\D/g, '').length === 11
+
+  function handleCpfChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setCpf(mascaraCpf(e.target.value))
+    // Se o CPF ficou inválido, desmarca o aceite LGPD automaticamente
+    if (!validarCpf(mascaraCpf(e.target.value))) {
+      setLgpdAceite(false)
+    }
+  }
+
+  function handleLgpdToggle(checked: boolean) {
+    if (checked && !cpfValido) {
+      toast.warning('CPF matematicamente inválido. Verifique antes de registrar o aceite LGPD.')
+      return
+    }
+    setLgpdAceite(checked)
+  }
+
+  function handleGerarTermoPdf() {
+    if (!podePdf) return
+    setGerandoPdf(true)
+    try {
+      gerarPdfTermoLGPD({
+        pacienteNome: nome.trim(),
+        pacienteCpf: cpf,
+      })
+      toast.success('Termo LGPD gerado! Verifique seus downloads.')
+    } catch {
+      toast.error('Erro ao gerar o PDF. Tente novamente.')
+    } finally {
+      setGerandoPdf(false)
+    }
+  }
 
   async function handleSalvar(e: React.FormEvent) {
     e.preventDefault()
@@ -50,17 +87,17 @@ export default function NovoPacienteSlideOver({ isOpen, onClose, onSuccess }: No
       return
     }
 
-    if (!lgpdAceite) {
-      toast.error('O aceite do Termo de Consentimento LGPD é obrigatório para o cadastro.')
+    // Valida CPF se foi digitado
+    if (cpf && !cpfValido) {
+      toast.error('O CPF informado é inválido. Verifique os dígitos.')
       return
     }
 
     setLoading(true)
     
-    // Payload com todos os dados (incluindo LGPD e metadados de auditoria)
     const payload = {
       nome,
-      cpf: cpf || null,
+      cpf_raw: cpf ? cpf.replace(/\D/g, '') : null,
       rg: rg || null,
       data_nascimento: dataNascimento || null,
       genero: genero || null,
@@ -74,7 +111,6 @@ export default function NovoPacienteSlideOver({ isOpen, onClose, onSuccess }: No
       cidade: cidade || null,
       lgpd_aceite: lgpdAceite,
       lgpd_aceite_em: lgpdAceite ? new Date().toISOString() : null,
-      // Metadados de auditoria (removidos antes do INSERT pelo servidor)
       _userId: profile?.id ?? undefined,
       _userNome: profile?.nome ?? undefined,
     }
@@ -96,83 +132,122 @@ export default function NovoPacienteSlideOver({ isOpen, onClose, onSuccess }: No
     onSuccess()
   }
 
+  // Classes reutilizáveis
+  const inputBase = 'w-full bg-[var(--bg-surface)] text-[var(--text-primary)] border rounded-md px-3 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all placeholder-[var(--text-secondary)]'
+
+  function cpfBorderClass() {
+    if (!cpf) return 'border-[var(--border)]'
+    if (!cpfCompleto) return 'border-[var(--border)]'
+    return cpfValido ? 'border-emerald-500' : 'border-red-500'
+  }
+
   return (
     <>
       {/* Backdrop */}
       <div 
-        className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 z-[60] bg-[var(--bg-base)] transition-opacity"
         onClick={onClose}
       />
       
       {/* Painel */}
-      <div className="fixed right-0 top-0 h-screen w-full sm:w-[500px] bg-slate-700 shadow-2xl z-[70] flex flex-col transform transition-transform duration-300 ease-in-out translate-x-0 border-l border-slate-600">
+      <div data-testid="slideover-novo-paciente" className="fixed right-0 top-0 h-dvh w-full sm:w-[500px] bg-[var(--bg-surface)] shadow-md z-[70] flex flex-col transform transition-transform duration-300 ease-in-out translate-x-0 border-l border-[var(--border)]">
         
         {/* Cabeçalho */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-600 shrink-0">
-          <h2 className="text-slate-100 font-bold text-lg">Cadastrar Novo Paciente</h2>
+        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-[var(--border)] shrink-0">
+          <h2 className="text-[var(--text-primary)] font-bold text-lg">Cadastrar Novo Paciente</h2>
           <button 
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-100 transition-colors bg-slate-800 p-1.5 rounded-md hover:bg-slate-600 border border-slate-600"
+            data-testid="btn-fechar-slideover-paciente"
+            aria-label="Fechar painel"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors bg-[var(--bg-surface)] p-1.5 rounded-md hover:bg-[var(--border-medium)] border border-[var(--border)]"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Corpo (Rolável) */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           <form id="novo-paciente-form" onSubmit={handleSalvar}>
             
             {/* DADOS PESSOAIS */}
-            <h3 className="text-xs text-slate-400 font-bold uppercase mt-2 mb-4 tracking-wider">Dados Pessoais</h3>
+            <h3 className="text-xs text-[var(--text-muted)] font-bold uppercase mt-2 mb-4 tracking-wider">Dados Pessoais</h3>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-1">Nome completo <span className="text-red-400">*</span></label>
+                <label htmlFor="paciente-nome" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Nome completo <span className="text-red-400">*</span></label>
                 <input 
+                  id="paciente-nome"
+                  name="nome"
                   type="text" 
+                  autoComplete="name"
                   required
+                  data-testid="input-paciente-nome"
                   value={nome}
                   onChange={e => setNome(e.target.value)}
-                  className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                  className={`${inputBase} border-[var(--border)]`}
                   placeholder="Ex: João da Silva"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* ── CPF COM MÁSCARA E VALIDAÇÃO ── */}
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1">CPF</label>
+                  <label htmlFor="paciente-cpf" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">CPF</label>
                   <input 
-                    type="text" 
+                    id="paciente-cpf"
+                    name="cpf"
+                    type="text"
+                    inputMode="numeric"
+                    data-testid="input-paciente-cpf"
                     value={cpf}
-                    onChange={e => setCpf(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                    onChange={handleCpfChange}
+                    maxLength={14}
+                    className={`${inputBase} ${cpfBorderClass()}`}
                     placeholder="000.000.000-00"
                   />
+                  {/* Feedback visual de validação */}
+                  {cpf && cpfCompleto && (
+                    <p className={`mt-1 text-xs font-semibold ${cpfValido ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {cpfValido ? '✓ CPF válido' : '✗ CPF inválido — verifique os dígitos'}
+                    </p>
+                  )}
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1">RG</label>
+                  <label htmlFor="paciente-rg" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">RG</label>
                   <input 
+                    id="paciente-rg"
+                    name="rg"
                     type="text" 
+                    data-testid="input-paciente-rg"
                     value={rg}
                     onChange={e => setRg(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                    className={`${inputBase} border-[var(--border)]`}
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1">Data de Nascimento</label>
+                  <label htmlFor="paciente-nascimento" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Data de Nascimento</label>
                   <input 
+                    id="paciente-nascimento"
+                    name="data_nascimento"
                     type="date" 
+                    autoComplete="bday"
+                    data-testid="input-paciente-data-nascimento"
                     value={dataNascimento}
                     onChange={e => setDataNascimento(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all"
+                    className={`${inputBase} border-[var(--border)]`}
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1">Gênero</label>
+                  <label htmlFor="paciente-genero" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Gênero</label>
                   <select 
+                    id="paciente-genero"
+                    name="genero"
+                    autoComplete="sex"
+                    data-testid="select-paciente-genero"
                     value={genero}
                     onChange={e => setGenero(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all"
+                    className={`${inputBase} border-[var(--border)]`}
                   >
                     <option value="">Selecione...</option>
                     <option value="M">Masculino</option>
@@ -181,212 +256,192 @@ export default function NovoPacienteSlideOver({ isOpen, onClose, onSuccess }: No
                   </select>
                 </div>
               </div>
+
+              {/* ── ACEITE LGPD (condicional ao CPF válido) ── */}
+              <div className={`rounded-xl border p-3.5 transition-all ${cpfValido ? 'border-emerald-600/40 bg-emerald-950/20' : 'border-[var(--border)] bg-[var(--bg-base)] opacity-60'}`}>
+                <label className={`flex items-start gap-3 ${cpfValido ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                  <input
+                    type="checkbox"
+                    data-testid="checkbox-paciente-lgpd"
+                    checked={lgpdAceite}
+                    disabled={!cpfValido}
+                    onChange={e => handleLgpdToggle(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-[var(--border)] text-emerald-600 focus:ring-emerald-500/50 focus:ring-2 disabled:opacity-50 transition-all"
+                  />
+                  <div>
+                    <span className="flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+                      <ShieldCheck size={14} className="text-emerald-400" />
+                      Aceite LGPD
+                    </span>
+                    <span className="text-xs text-[var(--text-muted)] block mt-0.5">
+                      Consentimento para tratamento de dados pessoais e clínicos (Lei nº 13.709/2018).
+                    </span>
+                    {!cpfValido && (
+                      <span className="text-xs font-semibold text-amber-400 block mt-1">
+                        ⚠️ Preencha um CPF válido para habilitar o aceite LGPD.
+                      </span>
+                    )}
+                  </div>
+                </label>
+              </div>
             </div>
 
             {/* CONTATO */}
-            <h3 className="text-xs text-slate-400 font-bold uppercase mt-8 mb-4 tracking-wider">Contato</h3>
+            <h3 className="text-xs text-[var(--text-muted)] font-bold uppercase mt-8 mb-4 tracking-wider">Contato</h3>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1">Celular</label>
+                  <label htmlFor="paciente-telefone" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Celular</label>
                   <input 
-                    type="text" 
+                    id="paciente-telefone"
+                    name="telefone"
+                    type="tel" 
+                    autoComplete="tel"
+                    data-testid="input-paciente-telefone"
                     value={telefone}
                     onChange={e => setTelefone(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                    className={`${inputBase} border-[var(--border)]`}
                     placeholder="(11) 90000-0000"
                   />
                 </div>
-                <div className="flex items-center mt-6">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm font-medium text-slate-300 hover:text-slate-100 transition-colors">
+                <div className="flex items-center sm:mt-6">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                     <input 
                       type="checkbox" 
+                      data-testid="checkbox-paciente-whatsapp"
                       checked={whatsapp}
                       onChange={e => setWhatsapp(e.target.checked)}
-                      className="rounded bg-slate-800 border-slate-600 text-blue-600 focus:ring-blue-500/50 focus:ring-2 h-4 w-4 transition-all"
+                      className="rounded bg-[var(--bg-surface)] border-[var(--border)] text-[var(--primary)] focus:ring-[var(--primary)]/20 focus:ring-2 h-4 w-4 transition-all"
                     />
                     É WhatsApp?
                   </label>
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-1">E-mail</label>
+                <label htmlFor="paciente-email" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">E-mail</label>
                 <input 
+                  id="paciente-email"
+                  name="email"
                   type="email" 
+                  autoComplete="email"
+                  data-testid="input-paciente-email"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                  className={`${inputBase} border-[var(--border)]`}
                   placeholder="exemplo@email.com"
                 />
               </div>
             </div>
 
             {/* ENDEREÇO */}
-            <h3 className="text-xs text-slate-400 font-bold uppercase mt-8 mb-4 tracking-wider">Endereço</h3>
+            <h3 className="text-xs text-[var(--text-muted)] font-bold uppercase mt-8 mb-4 tracking-wider">Endereço</h3>
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="col-span-1">
-                  <label className="block text-sm font-medium text-slate-300 mb-1">CEP</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-1">
+                  <label htmlFor="paciente-cep" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">CEP</label>
                   <input 
+                    id="paciente-cep"
+                    name="cep"
                     type="text" 
+                    autoComplete="postal-code"
                     value={cep}
                     onChange={e => setCep(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                    className={`${inputBase} border-[var(--border)]`}
                   />
                 </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-slate-300 mb-1">Cidade</label>
+                <div className="sm:col-span-2">
+                  <label htmlFor="paciente-cidade" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Cidade</label>
                   <input 
+                    id="paciente-cidade"
+                    name="cidade"
                     type="text" 
+                    autoComplete="address-level2"
                     value={cidade}
                     onChange={e => setCidade(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                    className={`${inputBase} border-[var(--border)]`}
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-4 gap-4">
-                <div className="col-span-3">
-                  <label className="block text-sm font-medium text-slate-300 mb-1">Rua</label>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <div className="sm:col-span-3">
+                  <label htmlFor="paciente-rua" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Rua</label>
                   <input 
+                    id="paciente-rua"
+                    name="rua"
                     type="text" 
+                    autoComplete="street-address"
                     value={rua}
                     onChange={e => setRua(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                    className={`${inputBase} border-[var(--border)]`}
                   />
                 </div>
-                <div className="col-span-1">
-                  <label className="block text-sm font-medium text-slate-300 mb-1">Número</label>
+                <div className="sm:col-span-1">
+                  <label htmlFor="paciente-numero" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Número</label>
                   <input 
+                    id="paciente-numero"
+                    name="numero"
                     type="text" 
                     value={numero}
                     onChange={e => setNumero(e.target.value)}
-                    className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                    className={`${inputBase} border-[var(--border)]`}
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-1">Bairro</label>
+                <label htmlFor="paciente-bairro" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">Bairro</label>
                 <input 
+                  id="paciente-bairro"
+                  name="bairro"
                   type="text" 
                   value={bairro}
                   onChange={e => setBairro(e.target.value)}
-                  className="w-full bg-slate-800 text-slate-100 border border-slate-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all placeholder-slate-500"
+                  className={`${inputBase} border-[var(--border)]`}
                 />
               </div>
             </div>
-
-            {/* CONSENTIMENTO LGPD */}
-            <div className="mt-8 p-4 border border-blue-500/30 rounded-xl bg-blue-500/5">
-              <div className="flex items-center gap-2 mb-3">
-                <ShieldCheck className="h-4 w-4 text-blue-400 shrink-0" />
-                <h3 className="text-xs text-blue-300 font-bold uppercase tracking-wider">Consentimento LGPD</h3>
-              </div>
-              <label className="flex items-start gap-3 cursor-pointer group">
-                <input
-                  type="checkbox"
-                  checked={lgpdAceite}
-                  onChange={e => setLgpdAceite(e.target.checked)}
-                  className="mt-0.5 rounded bg-slate-800 border-slate-600 text-blue-600 focus:ring-blue-500/50 focus:ring-2 h-4 w-4 shrink-0 transition-all"
-                />
-                <span className="text-sm text-slate-300 leading-relaxed group-hover:text-slate-100 transition-colors">
-                  O paciente declara ter lido e consentido com o tratamento de seus dados pessoais e de saúde pela clínica, conforme a{' '}
-                  <strong className="text-blue-300">Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018)</strong>, para fins de atendimento odontológico.{' '}
-                  <button
-                    type="button"
-                    onClick={() => setShowTermoModal(true)}
-                    className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 underline underline-offset-2 transition-colors"
-                  >
-                    <FileText className="h-3 w-3" /> Ver termo completo
-                  </button>
-                </span>
-              </label>
-              {!lgpdAceite && (
-                <p className="text-xs text-amber-400/80 mt-2 pl-7">⚠ O aceite é obrigatório para concluir o cadastro.</p>
-              )}
-            </div>
-
           </form>
         </div>
 
-      {/* Modal do Termo LGPD */}
-      {showTermoModal && (
-        <>
-          <div
-            className="fixed inset-0 z-[80] bg-slate-900/80 backdrop-blur-sm"
-            onClick={() => setShowTermoModal(false)}
-          />
-          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
-            <div className="bg-slate-800 border border-slate-600 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col">
-              <div className="flex items-center justify-between p-6 border-b border-slate-600 shrink-0">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-5 w-5 text-blue-400" />
-                  <h3 className="text-slate-100 font-bold text-base">Termo de Consentimento LGPD</h3>
-                </div>
-                <button
-                  onClick={() => setShowTermoModal(false)}
-                  className="text-slate-400 hover:text-slate-100 bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg transition-colors border border-slate-600"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-6 text-sm text-slate-300 leading-relaxed space-y-4">
-                <p>
-                  Em conformidade com a <strong className="text-slate-100">Lei Geral de Proteção de Dados Pessoais (LGPD — Lei Federal nº 13.709/2018)</strong>, esta clínica informa ao paciente:
-                </p>
-                <div className="space-y-3">
-                  <div className="p-3 bg-slate-700/50 rounded-lg border border-slate-600">
-                    <p className="font-semibold text-slate-200 mb-1">1. Dados Coletados</p>
-                    <p>Nome completo, CPF, RG, data de nascimento, endereço, telefone, e-mail, gênero e histórico de saúde odontológica (prontuário).</p>
-                  </div>
-                  <div className="p-3 bg-slate-700/50 rounded-lg border border-slate-600">
-                    <p className="font-semibold text-slate-200 mb-1">2. Finalidade do Tratamento</p>
-                    <p>Os dados são utilizados exclusivamente para: prestação de serviços odontológicos, agendamento de consultas, controle de tratamentos, faturamento e comunicação com o paciente.</p>
-                  </div>
-                  <div className="p-3 bg-slate-700/50 rounded-lg border border-slate-600">
-                    <p className="font-semibold text-slate-200 mb-1">3. Compartilhamento</p>
-                    <p>Os dados pessoais e de saúde <strong className="text-slate-100">não são compartilhados</strong> com terceiros, salvo por obrigação legal ou a pedido do próprio paciente.</p>
-                  </div>
-                  <div className="p-3 bg-slate-700/50 rounded-lg border border-slate-600">
-                    <p className="font-semibold text-slate-200 mb-1">4. Direitos do Titular</p>
-                    <p>O paciente pode, a qualquer momento: solicitar acesso, correção ou exclusão dos seus dados; revogar este consentimento; e registrar reclamação junto à ANPD.</p>
-                  </div>
-                  <div className="p-3 bg-slate-700/50 rounded-lg border border-slate-600">
-                    <p className="font-semibold text-slate-200 mb-1">5. Segurança</p>
-                    <p>Esta clínica adota medidas técnicas e administrativas para proteger seus dados contra acessos não autorizados, conforme exigido pela LGPD.</p>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 pt-2">Ao marcar o checkbox de consentimento, o paciente ou seu responsável legal confirma que leu, entendeu e concorda com os termos acima.</p>
-              </div>
-              <div className="p-4 border-t border-slate-600 shrink-0">
-                <button
-                  onClick={() => { setLgpdAceite(true); setShowTermoModal(false) }}
-                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2"
-                >
-                  <ShieldCheck className="h-4 w-4" /> Li e Aceito o Termo
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
         {/* Rodapé Fixo */}
-        <div className="border-t border-slate-600 bg-slate-700 p-4 flex justify-end gap-3 shrink-0">
-          <button 
+        <div className="border-t border-[var(--border)] bg-[var(--bg-surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 space-y-2">
+          {/* Botão Gerar Termo LGPD (PDF) */}
+          <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 bg-transparent text-slate-300 hover:text-white hover:bg-slate-600 border border-slate-600 rounded-md text-sm font-semibold transition-colors"
+            data-testid="btn-gerar-termo-lgpd"
+            onClick={handleGerarTermoPdf}
+            disabled={!podePdf || gerandoPdf}
+            title={!podePdf ? 'Preencha o nome e um CPF válido para gerar o termo' : 'Gerar Termo de Consentimento LGPD em PDF'}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-md border text-sm font-semibold transition-all
+              disabled:opacity-40 disabled:cursor-not-allowed
+              enabled:border-emerald-600 enabled:text-emerald-300 enabled:hover:bg-emerald-600/20 enabled:hover:text-emerald-100
+              disabled:border-[var(--border)] disabled:text-[var(--text-muted)]"
           >
-            Cancelar
+            {gerandoPdf
+              ? <Loader2 size={15} className="animate-spin" />
+              : <FileText size={15} />
+            }
+            {gerandoPdf ? 'Gerando PDF...' : 'Gerar Termo LGPD (PDF)'}
           </button>
-          <button 
-            type="submit"
-            form="novo-paciente-form"
-            disabled={loading}
-            className="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-sm font-semibold transition-colors flex items-center justify-center min-w-[140px]"
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar Paciente'}
-          </button>
+
+          {/* Ações principais */}
+          <div className="flex justify-end gap-3">
+            <button 
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-transparent text-[var(--text-secondary)] hover:text-white hover:bg-[var(--border-medium)] border border-[var(--border)] rounded-md text-sm font-semibold transition-colors"
+            >
+              Cancelar
+            </button>
+            <button 
+              type="submit"
+              form="novo-paciente-form"
+              disabled={loading}
+              data-testid="btn-salvar-paciente"
+              className="px-6 py-2 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] rounded-md text-sm font-semibold transition-colors flex items-center justify-center min-w-[140px]"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar Paciente'}
+            </button>
+          </div>
         </div>
 
       </div>

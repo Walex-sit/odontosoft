@@ -1,8 +1,11 @@
 'use server';
 
-import { canViewClinicalWidgets, requireActiveClinic } from '@/app/lib/auth-guards';
+import {
+  canViewClinicalWidgets,
+  requireDashboardClinic as requireActiveClinic,
+  selectWithClinicScope,
+} from '@/app/lib/dashboard-server-helpers';
 import { normalizeAgendaStatus } from '@/app/lib/agenda-status';
-import { selectWithClinicScope } from '@/app/lib/dashboard-server-helpers';
 import type {
   DashboardAgendaItem,
   DashboardAgendaPayload,

@@ -106,7 +106,14 @@ export interface DashboardAnalyticsPayload {
 
 export interface DashboardAlertItem {
   id: string;
-  category: 'estoque' | 'lgpd' | 'receitas' | 'consultas_sem_baixa';
+  category:
+    | 'estoque'
+    | 'lgpd'
+    | 'receitas'
+    | 'despesas'
+    | 'consultas_sem_baixa'
+    | 'confirmacao_agenda'
+    | 'proximos_atendimentos';
   title: string;
   description: string;
   count: number;
@@ -136,4 +143,28 @@ export interface DashboardAttentionPayload {
   alerts: DashboardAlertItem[];
   planUsage: ClinicPlanUsage | null;
   onboardingSteps: OnboardingStepItem[];
+}
+
+export interface AgendamentoDia {
+  id: string;
+  hora_consulta: string;
+  procedimento: string | null;
+  status: string;
+  paciente_nome: string;
+}
+
+export interface EstoqueCritico {
+  id: string;
+  nome: string;
+  quantidade: number;
+  minimo: number;
+  unidade: string;
+}
+
+export interface DespesaVencida {
+  id: string;
+  descricao: string;
+  valor: number;
+  data_vencimento: string;
+  dias_atraso: number;
 }

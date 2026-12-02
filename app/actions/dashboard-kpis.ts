@@ -3,9 +3,9 @@
 import {
   canViewClinicalWidgets,
   canViewFinancialWidgets,
-  requireActiveClinic,
-} from '@/app/lib/auth-guards';
-import { selectWithClinicScope } from '@/app/lib/dashboard-server-helpers';
+  requireDashboardClinic as requireActiveClinic,
+  selectWithClinicScope,
+} from '@/app/lib/dashboard-server-helpers';
 import type {
   DashboardDaySummary,
   DashboardKpisResponse,

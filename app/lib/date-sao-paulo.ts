@@ -1,14 +1,133 @@
-export const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
+export const SAO_PAULO_TZ = 'America/Sao_Paulo';
+export const SAO_PAULO_TIMEZONE = SAO_PAULO_TZ;
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+export function saoPauloWallTimeToISO(
+  year: number,
+  month1to12: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+  ms: number
+): string {
+  const utcGuess = Date.UTC(year, month1to12 - 1, day, hour + 3, minute, second, ms);
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: SAO_PAULO_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(utcGuess));
+
+  const map = Object.fromEntries(
+    parts.filter((p) => p.type !== 'literal').map((p) => [p.type, Number(p.value)])
+  );
+  const actualLocalMs = Date.UTC(
+    map.year,
+    map.month - 1,
+    map.day,
+    map.hour,
+    map.minute,
+    map.second,
+    ms
+  );
+  const desiredLocalMs = Date.UTC(year, month1to12 - 1, day, hour, minute, second, ms);
+  const diff = desiredLocalMs - actualLocalMs;
+
+  return new Date(utcGuess + diff).toISOString();
+}
+
+export function getTodaySaoPaulo(now: Date = new Date()): {
+  todayDate: string;
+  endOfTodayISO: string;
+  year: number;
+  monthIndex: number;
+} {
+  const todayDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SAO_PAULO_TZ,
+  }).format(now);
+
+  const [year, month1to12, day] = todayDate.split('-').map(Number);
+  return {
+    todayDate,
+    endOfTodayISO: saoPauloWallTimeToISO(year, month1to12, day, 23, 59, 59, 999),
+    year,
+    monthIndex: month1to12 - 1,
+  };
+}
+
+export function getMonthBoundsSaoPaulo(ano: number, mesIndex: number): {
+  startISO: string;
+  endISO: string;
+  startDate: string;
+  endDate: string;
+  yearMonth: string;
+} {
+  const normDate = new Date(Date.UTC(ano, mesIndex, 1));
+  const normYear = normDate.getUTCFullYear();
+  const normMonth1to12 = normDate.getUTCMonth() + 1;
+  const lastDay = new Date(Date.UTC(normYear, normMonth1to12, 0)).getUTCDate();
+
+  return {
+    startISO: saoPauloWallTimeToISO(normYear, normMonth1to12, 1, 0, 0, 0, 0),
+    endISO: saoPauloWallTimeToISO(normYear, normMonth1to12, lastDay, 23, 59, 59, 999),
+    startDate: `${normYear}-${pad2(normMonth1to12)}-01`,
+    endDate: `${normYear}-${pad2(normMonth1to12)}-${pad2(lastDay)}`,
+    yearMonth: `${normYear}-${pad2(normMonth1to12)}`,
+  };
+}
+
+export function getDateRangeBoundsSaoPaulo(inicioDate: string, fimDate: string): {
+  startISO: string;
+  endISO: string;
+} {
+  const [y1, m1, d1] = inicioDate.split('-').map(Number);
+  const [y2, m2, d2] = fimDate.split('-').map(Number);
+  return {
+    startISO: saoPauloWallTimeToISO(y1, m1, d1, 0, 0, 0, 0),
+    endISO: saoPauloWallTimeToISO(y2, m2, d2, 23, 59, 59, 999),
+  };
+}
+
+export function getSaoPauloYearMonth(timestampISO: string | null | undefined): string | null {
+  if (!timestampISO) return null;
+  const dt = new Date(timestampISO);
+  if (Number.isNaN(dt.getTime())) return null;
+  const formatted = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SAO_PAULO_TZ,
+    year: 'numeric',
+    month: '2-digit',
+  }).format(dt);
+  return formatted.slice(0, 7);
+}
+
+export function getSaoPauloDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return value.trim();
+  }
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: SAO_PAULO_TZ,
+  }).format(dt);
+}
 
 export type DashboardPeriodKey = '7d' | '30d' | 'mes_atual' | 'mes_anterior';
 
 export interface DateRangeSaoPaulo {
   key: DashboardPeriodKey;
   label: string;
-  startDate: string; // YYYY-MM-DD
-  endDate: string;   // YYYY-MM-DD
-  startIso: string;  // ISO-8601 with -03:00 offset
-  endIso: string;    // ISO-8601 with -03:00 offset
+  startDate: string;
+  endDate: string;
+  startIso: string;
+  endIso: string;
   prevStartDate: string;
   prevEndDate: string;
   prevStartIso: string;
@@ -16,9 +135,6 @@ export interface DateRangeSaoPaulo {
   days: number;
 }
 
-/**
- * Returns the YYYY-MM-DD string for a Date in America/Sao_Paulo.
- */
 export function toSaoPauloDateString(date: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: SAO_PAULO_TIMEZONE,
@@ -33,9 +149,6 @@ export function toSaoPauloDateString(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Returns the current hour (0-23) in America/Sao_Paulo.
- */
 export function getSaoPauloHour(date: Date = new Date()): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: SAO_PAULO_TIMEZONE,
@@ -47,9 +160,6 @@ export function getSaoPauloHour(date: Date = new Date()): number {
   return Number.isNaN(hour) ? 12 : hour % 24;
 }
 
-/**
- * Formats a Date as HH:MM in America/Sao_Paulo.
- */
 export function formatSaoPauloTime(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('pt-BR', {
     timeZone: SAO_PAULO_TIMEZONE,
@@ -58,9 +168,6 @@ export function formatSaoPauloTime(date: Date = new Date()): string {
   }).format(date);
 }
 
-/**
- * Formats a Date as long pt-BR date in America/Sao_Paulo (e.g. "segunda-feira, 1 de dezembro").
- */
 export function formatSaoPauloHeaderDate(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('pt-BR', {
     timeZone: SAO_PAULO_TIMEZONE,
@@ -70,17 +177,11 @@ export function formatSaoPauloHeaderDate(date: Date = new Date()): string {
   }).format(date);
 }
 
-/**
- * Adds N calendar days to a YYYY-MM-DD string safely (UTC noon anchor avoids DST edge cases).
- */
 export function addDaysToDateString(dateStr: string, deltaDays: number): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
   dt.setUTCDate(dt.getUTCDate() + deltaDays);
-  const year = dt.getUTCFullYear();
-  const month = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(dt.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
 }
 
 function getLastDayOfMonth(year: number, month1Based: number): number {
@@ -95,9 +196,6 @@ function daysBetweenInclusive(startStr: string, endStr: string): number {
   return Math.max(1, Math.round((end - start) / 86_400_000) + 1);
 }
 
-/**
- * Computes current & previous date ranges in America/Sao_Paulo (-03:00).
- */
 export function getPeriodRangeSaoPaulo(
   key: DashboardPeriodKey,
   referenceDate: Date = new Date()
@@ -125,34 +223,34 @@ export function getPeriodRangeSaoPaulo(
     prevStartDate = addDaysToDateString(prevEndDate, -29);
   } else if (key === 'mes_atual') {
     label = 'Mês atual';
-    const ym = `${year}-${String(month).padStart(2, '0')}`;
+    const ym = `${year}-${pad2(month)}`;
     startDate = `${ym}-01`;
     endDate = today;
 
     const prevMonthDate = new Date(Date.UTC(year, month - 2, 1, 12, 0, 0));
     const py = prevMonthDate.getUTCFullYear();
     const pm = prevMonthDate.getUTCMonth() + 1;
-    const pym = `${py}-${String(pm).padStart(2, '0')}`;
+    const pym = `${py}-${pad2(pm)}`;
     const prevLastDay = getLastDayOfMonth(py, pm);
     prevStartDate = `${pym}-01`;
-    prevEndDate = `${pym}-${String(prevLastDay).padStart(2, '0')}`;
+    prevEndDate = `${pym}-${pad2(prevLastDay)}`;
   } else {
     label = 'Mês anterior';
     const prevMonthDate = new Date(Date.UTC(year, month - 2, 1, 12, 0, 0));
     const py = prevMonthDate.getUTCFullYear();
     const pm = prevMonthDate.getUTCMonth() + 1;
-    const pym = `${py}-${String(pm).padStart(2, '0')}`;
+    const pym = `${py}-${pad2(pm)}`;
     const prevLastDay = getLastDayOfMonth(py, pm);
     startDate = `${pym}-01`;
-    endDate = `${pym}-${String(prevLastDay).padStart(2, '0')}`;
+    endDate = `${pym}-${pad2(prevLastDay)}`;
 
     const twoMonthsAgoDate = new Date(Date.UTC(year, month - 3, 1, 12, 0, 0));
     const p2y = twoMonthsAgoDate.getUTCFullYear();
     const p2m = twoMonthsAgoDate.getUTCMonth() + 1;
-    const p2ym = `${p2y}-${String(p2m).padStart(2, '0')}`;
+    const p2ym = `${p2y}-${pad2(p2m)}`;
     const p2LastDay = getLastDayOfMonth(p2y, p2m);
     prevStartDate = `${p2ym}-01`;
-    prevEndDate = `${p2ym}-${String(p2LastDay).padStart(2, '0')}`;
+    prevEndDate = `${p2ym}-${pad2(p2LastDay)}`;
   }
 
   return {
@@ -170,9 +268,6 @@ export function getPeriodRangeSaoPaulo(
   };
 }
 
-/**
- * Generates an array of YYYY-MM-DD strings starting at `startDate` for `count` days.
- */
 export function buildDateStrip(startDate: string, count: number): string[] {
   const result: string[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -181,9 +276,6 @@ export function buildDateStrip(startDate: string, count: number): string[] {
   return result;
 }
 
-/**
- * Returns the last N months (oldest -> newest) anchored in America/Sao_Paulo.
- */
 export function getLastNMonthsSaoPaulo(
   n: number,
   referenceDate: Date = new Date()
@@ -196,7 +288,7 @@ export function getLastNMonthsSaoPaulo(
     const d = new Date(Date.UTC(curYear, curMonth - 1 - i, 1, 12, 0, 0));
     const y = d.getUTCFullYear();
     const m = d.getUTCMonth() + 1;
-    const ym = `${y}-${String(m).padStart(2, '0')}`;
+    const ym = `${y}-${pad2(m)}`;
     const lastDay = getLastDayOfMonth(y, m);
     const shortMonth = new Intl.DateTimeFormat('pt-BR', {
       timeZone: 'UTC',
@@ -212,7 +304,7 @@ export function getLastNMonthsSaoPaulo(
       key: ym,
       label,
       startIso: `${ym}-01T00:00:00-03:00`,
-      endIso: `${ym}-${String(lastDay).padStart(2, '0')}T23:59:59.999-03:00`,
+      endIso: `${ym}-${pad2(lastDay)}T23:59:59.999-03:00`,
     });
   }
 

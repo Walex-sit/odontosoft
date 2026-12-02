@@ -1,27 +1,36 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
   Package,
+  Receipt,
   ShieldAlert,
   Wallet,
 } from 'lucide-react';
-import type { DashboardAlertItem } from '@/app/lib/dashboard-types';
+import type { DashboardAlertItem, DashboardRole } from '@/app/lib/dashboard-types';
 import { formatNumberCompact } from '@/app/lib/dashboard-utils';
 import { WidgetCard } from './WidgetCard';
 
 interface AttentionAlertsCardProps {
   alerts: DashboardAlertItem[] | null;
+  role?: DashboardRole;
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
   className?: string;
 }
+
+const SEVERITY_RANK: Record<DashboardAlertItem['severity'], number> = {
+  critical: 3,
+  warning: 2,
+  info: 1,
+};
 
 function getCategoryIcon(category: DashboardAlertItem['category']) {
   switch (category) {
@@ -31,6 +40,11 @@ function getCategoryIcon(category: DashboardAlertItem['category']) {
       return ShieldAlert;
     case 'receitas':
       return Wallet;
+    case 'despesas':
+      return Receipt;
+    case 'confirmacao_agenda':
+    case 'proximos_atendimentos':
+      return CalendarClock;
     case 'consultas_sem_baixa':
       return ClipboardCheck;
   }
@@ -48,34 +62,84 @@ function getSeverityBadge(severity: DashboardAlertItem['severity']): string {
 
 export function AttentionAlertsCard({
   alerts,
+  role = 'admin',
   isLoading,
   error,
   onRetry,
   className = 'col-span-1 md:col-span-2 xl:col-span-7',
 }: AttentionAlertsCardProps) {
+  const sortedAlerts = useMemo(() => {
+    if (!alerts || alerts.length === 0) return [];
+    return [...alerts].sort((a, b) => {
+      const rankDiff = SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
+      if (rankDiff !== 0) return rankDiff;
+      return b.count - a.count;
+    });
+  }, [alerts]);
+
+  const emptyShortcuts = useMemo(() => {
+    if (role === 'financeiro') {
+      return [
+        { label: 'Abrir financeiro', href: '/financeiro' },
+        { label: 'Ver despesas', href: '/despesas' },
+      ];
+    }
+    if (role === 'dentista') {
+      return [
+        { label: 'Abrir minha agenda', href: '/agenda' },
+        { label: 'Ver pacientes', href: '/pacientes' },
+      ];
+    }
+    if (role === 'recepcao') {
+      return [
+        { label: 'Abrir agenda', href: '/agenda' },
+        { label: 'Ver pacientes', href: '/pacientes' },
+      ];
+    }
+    return [
+      { label: 'Abrir agenda', href: '/agenda' },
+      { label: 'Ver financeiro', href: '/financeiro' },
+    ];
+  }, [role]);
+
   return (
     <WidgetCard
-      title="Atenção e Pendências"
-      subtitle="Itens operacionais que exigem conferência"
+      title="Radar de Pendências & Atenção"
+      subtitle="Itens prioritários filtrados pelo seu perfil"
       isLoading={isLoading}
       error={error}
       onRetry={onRetry}
-      skeletonHeightClass="h-[240px]"
+      skeletonHeightClass="h-[340px]"
       className={className}
     >
-      {!alerts || alerts.length === 0 ? (
-        <div className="h-[210px] flex flex-col items-center justify-center text-center gap-2 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <CheckCircle2 className="w-6 h-6 text-teal-700 dark:text-teal-400" />
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-            Nenhuma pendência encontrada
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Agenda, consentimentos LGPD e lançamentos estão em dia.
-          </p>
+      {sortedAlerts.length === 0 ? (
+        <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center text-center gap-3 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div className="w-10 h-10 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 flex items-center justify-center">
+            <CheckCircle2 className="w-5 h-5 text-teal-700 dark:text-teal-400" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              Nenhuma pendência prioritária no momento
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Tudo está em dia dentro do seu escopo de acompanhamento.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {emptyShortcuts.map((shortcut) => (
+              <Link
+                key={shortcut.href}
+                href={shortcut.href}
+                className="inline-flex items-center min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              >
+                {shortcut.label}
+              </Link>
+            ))}
+          </div>
         </div>
       ) : (
-        <ul className="space-y-2.5 min-w-0">
-          {alerts.map((alert) => {
+        <ul className="space-y-2.5 min-w-0 max-h-[340px] overflow-y-auto pr-1">
+          {sortedAlerts.map((alert) => {
             const Icon = getCategoryIcon(alert.category);
             return (
               <li

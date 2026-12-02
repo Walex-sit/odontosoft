@@ -1,7 +1,10 @@
 'use server';
 
-import { canViewFinancialWidgets, requireActiveClinic } from '@/app/lib/auth-guards';
-import { selectWithClinicScope } from '@/app/lib/dashboard-server-helpers';
+import {
+  canViewFinancialWidgets,
+  requireDashboardClinic as requireActiveClinic,
+  selectWithClinicScope,
+} from '@/app/lib/dashboard-server-helpers';
 import type { ReceitaDespesaMesPoint } from '@/app/lib/dashboard-types';
 import { calcularReceitaRecebida, parseNumericValue } from '@/app/lib/dashboard-utils';
 import { getLastNMonthsSaoPaulo, toSaoPauloDateString } from '@/app/lib/date-sao-paulo';

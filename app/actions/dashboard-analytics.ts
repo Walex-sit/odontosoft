@@ -1,7 +1,10 @@
 'use server';
 
-import { canViewFinancialWidgets, requireActiveClinic } from '@/app/lib/auth-guards';
-import { selectWithClinicScope } from '@/app/lib/dashboard-server-helpers';
+import {
+  canViewFinancialWidgets,
+  requireDashboardClinic as requireActiveClinic,
+  selectWithClinicScope,
+} from '@/app/lib/dashboard-server-helpers';
 import type {
   DailyRevenuePoint,
   DashboardAnalyticsPayload,

@@ -1,4 +1,4 @@
-import { AGENDA_STATUS, normalizeAgendaStatus, type AgendaStatusKey } from './agenda-status';
+import { AGENDA_STATUS_META, normalizeAgendaStatus, type AgendaStatusKey } from './agenda-status';
 import { getSaoPauloHour } from './date-sao-paulo';
 import type {
   NewVsReturningPatients,
@@ -131,7 +131,7 @@ export function aggregateStatusDistribution(
   return Array.from(counts.entries())
     .sort((a, b) => b[1] - a[1])
     .map(([status, count]) => {
-      const meta = AGENDA_STATUS[status];
+      const meta = AGENDA_STATUS_META[status];
       return {
         status,
         label: meta.label,
