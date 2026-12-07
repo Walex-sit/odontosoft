@@ -622,15 +622,9 @@ export async function selectClinicContextAction(clinicaId: string): Promise<{
       throw new Error(rpcErr.message)
     }
 
-    // 2. Persistir contexto no cookie HttpOnly com expiração segura de 8 horas
-    const cookieStore = await cookies()
-    cookieStore.set(CONTEXT_COOKIE_NAME, clinicaId, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 8 * 60 * 60, // 8 horas
-    })
+    // Contexto persistido exclusivamente no banco (super_admin_clinic_contexts)
+    // via RPC set_super_admin_context. O cookie legado odontosoft_admin_context
+    // não é mais gravado aqui, sendo apenas limpo nos fluxos de saída/consulta.
 
     return {
       success: true,

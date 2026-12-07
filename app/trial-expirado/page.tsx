@@ -18,7 +18,8 @@ export default function TrialExpiradoPage() {
   const router = useRouter()
 
   async function handleSignOut() {
-    await supabase.auth.signOut()
+    const { performUnifiedLogout } = await import('@/app/lib/logout')
+    await performUnifiedLogout(supabase)
     router.replace('/login')
   }
 

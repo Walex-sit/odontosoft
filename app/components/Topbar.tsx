@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth, UserRole } from './RequireAuth'
 import { supabase } from '../lib/supabaseClient'
-import { logAuthAction } from '@/app/actions/audit'
 import { exitClinicContextAction } from '@/app/actions/admin-global'
 import {
   Search,
@@ -157,11 +156,8 @@ export default function Topbar() {
   const unreadCount = notifications.filter((n) => !n.read).length
 
   async function logout() {
-    try {
-      await exitClinicContextAction()
-    } catch {}
-    await logAuthAction('logout')
-    await supabase.auth.signOut()
+    const { performUnifiedLogout } = await import('@/app/lib/logout')
+    await performUnifiedLogout(supabase)
     router.push('/login')
   }
 
