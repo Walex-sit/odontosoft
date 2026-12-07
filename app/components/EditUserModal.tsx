@@ -10,9 +10,10 @@ interface EditUserModalProps {
   onClose: () => void
   onSuccess: () => void
   user: { id: string; nome: string; email: string; role: string; especialidade?: string } | null
+  currentUserRole?: string | null
 }
 
-export default function EditUserModal({ isOpen, onClose, onSuccess, user }: EditUserModalProps) {
+export default function EditUserModal({ isOpen, onClose, onSuccess, user, currentUserRole }: EditUserModalProps) {
   const [isSaving, setIsSaving] = useState(false)
   const [formData, setFormData] = useState({ nome: '', role: 'dentista', especialidade: '' })
 
@@ -109,7 +110,15 @@ export default function EditUserModal({ isOpen, onClose, onSuccess, user }: Edit
                 onChange={e => setFormData(p => ({ ...p, role: e.target.value }))}
                 className="w-full px-4 py-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-sm font-semibold text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]/40 transition-all appearance-none"
               >
-                <option value="admin">Administrador</option>
+                {(currentUserRole === 'admin_clinica' || currentUserRole === 'super_admin') && (
+                  <option value="admin">Administrador</option>
+                )}
+                {currentUserRole === 'super_admin' && (
+                  <>
+                    <option value="admin_clinica">Admin da Clínica</option>
+                    <option value="super_admin">Super Administrador</option>
+                  </>
+                )}
                 <option value="dentista">Dentista</option>
                 <option value="recepcao">Recepção</option>
                 <option value="financeiro">Financeiro</option>

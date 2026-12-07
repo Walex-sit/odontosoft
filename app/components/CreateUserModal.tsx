@@ -9,9 +9,10 @@ interface CreateUserModalProps {
   isOpen: boolean
   onClose: () => void
   onSuccess: () => void
+  currentUserRole?: string | null
 }
 
-export default function CreateUserModal({ isOpen, onClose, onSuccess }: CreateUserModalProps) {
+export default function CreateUserModal({ isOpen, onClose, onSuccess, currentUserRole }: CreateUserModalProps) {
   const [isSaving, setIsSaving] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [mode, setMode] = useState<'invite' | 'manual'>('invite')
@@ -264,7 +265,15 @@ export default function CreateUserModal({ isOpen, onClose, onSuccess }: CreateUs
                   <option value="dentista">Dentista (Atendimento &amp; Prontuário)</option>
                   <option value="recepcao">Recepção (Agenda &amp; Pacientes)</option>
                   <option value="financeiro">Financeiro (Fluxo de Caixa &amp; Comissões)</option>
-                  <option value="admin">Administrador da Clínica (Acesso Completo)</option>
+                  {(currentUserRole === 'admin_clinica' || currentUserRole === 'super_admin') && (
+                    <option value="admin">Administrador da Clínica (Acesso Completo)</option>
+                  )}
+                  {currentUserRole === 'super_admin' && (
+                    <>
+                      <option value="admin_clinica">Admin da Clínica (Proprietário)</option>
+                      <option value="super_admin">Super Administrador</option>
+                    </>
+                  )}
                 </select>
               </div>
 

@@ -19,6 +19,9 @@
 import { createServerClient } from '@/app/lib/supabase/server'
 import { logAction, LogAction } from '@/app/lib/logger'
 import { requireActiveClinic } from '@/app/lib/auth-guards'
+import { checkServerAuth } from '@/app/lib/rbac'
+
+const PRONTUARIOS_ALLOWED_ROLES = ['super_admin', 'admin_clinica', 'admin', 'dentista']
 
 interface ProntuarioRegistro {
   id: string
@@ -68,16 +71,15 @@ export async function criarProntuario(payload: {
     return { success: false, error: 'A evolução ou descrição clínica é obrigatória.' }
   }
 
+  let user: { id: string }
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
   try {
     await requireActiveClinic()
+    const auth = await checkServerAuth(PRONTUARIOS_ALLOWED_ROLES)
+    user = auth.user
+    supabase = auth.supabase
   } catch (guardErr: any) {
     return { success: false, error: guardErr.message }
-  }
-
-  const supabase = await createServerClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) {
-    return { success: false, error: 'Não autorizado: faça login novamente.' }
   }
 
   const { data, error } = await supabase
@@ -140,16 +142,15 @@ export async function criarAdendoProntuario(payload: {
     }
   }
 
+  let user: { id: string }
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
   try {
     await requireActiveClinic()
+    const auth = await checkServerAuth(PRONTUARIOS_ALLOWED_ROLES)
+    user = auth.user
+    supabase = auth.supabase
   } catch (guardErr: any) {
     return { success: false, error: guardErr.message }
-  }
-
-  const supabase = await createServerClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) {
-    return { success: false, error: 'Não autorizado.' }
   }
 
   // Executa a função RPC segura no PostgreSQL
@@ -187,10 +188,12 @@ export async function criarAdendoProntuario(payload: {
 export async function fetchProntuarios(
   pacienteId?: string
 ): Promise<ActionResult<ProntuarioRegistro[]>> {
-  const supabase = await createServerClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) {
-    return { success: false, error: 'Não autorizado.' }
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PRONTUARIOS_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado.' }
   }
 
   let query = supabase

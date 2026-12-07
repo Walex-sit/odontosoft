@@ -65,6 +65,34 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // ── 2b. Autorização RBAC — apenas administradores da clínica ──────────────
+    const { data: profile, error: profileError } = await supabase
+      .from('user_profiles')
+      .select('role, clinica_id')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    if (profileError || !profile) {
+      return NextResponse.json(
+        { error: 'Perfil do usuário não encontrado.' },
+        { status: 403 }
+      )
+    }
+
+    if (profile.role === 'super_admin') {
+      return NextResponse.json(
+        { error: 'Contas Super Admin não contratam planos por este checkout.' },
+        { status: 403 }
+      )
+    }
+
+    if (!['admin', 'admin_clinica'].includes(profile.role)) {
+      return NextResponse.json(
+        { error: 'Apenas administradores da clínica podem iniciar a contratação.' },
+        { status: 403 }
+      )
+    }
+
     // ── 3. Valida body ────────────────────────────────────────────────────────
     const rawBody = await request.json().catch(() => ({}))
     const parseResult = checkoutSchema.safeParse(rawBody)

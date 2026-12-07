@@ -15,6 +15,9 @@
 import { createServerClient } from '@/app/lib/supabase/server'
 import { requireActiveClinic } from '@/app/lib/auth-guards'
 import { AGENDA_STATUS } from '@/app/lib/agenda-status'
+import { checkServerAuth } from '@/app/lib/rbac'
+
+const AGENDA_ALLOWED_ROLES = ['super_admin', 'admin_clinica', 'admin', 'dentista', 'recepcao']
 
 interface AgendamentoPayload {
   paciente_id: string
@@ -30,13 +33,14 @@ interface AgendamentoPayload {
 export async function createAgendamento(
   payload: AgendamentoPayload
 ): Promise<{ success: boolean; id?: string; error?: string }> {
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
   try {
     await requireActiveClinic()
+    const auth = await checkServerAuth(AGENDA_ALLOWED_ROLES)
+    supabase = auth.supabase
   } catch (guardErr: any) {
     return { success: false, error: guardErr.message }
   }
-
-  const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -119,13 +123,14 @@ export async function updateAgendamentoStatus(
 ): Promise<{ success: boolean; error?: string }> {
   if (!id) return { success: false, error: 'ID de agendamento não informado.' }
 
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
   try {
     await requireActiveClinic()
+    const auth = await checkServerAuth(AGENDA_ALLOWED_ROLES)
+    supabase = auth.supabase
   } catch (guardErr: any) {
     return { success: false, error: guardErr.message }
   }
-
-  const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -163,13 +168,14 @@ export async function updateAgendamento(
 ): Promise<{ success: boolean; error?: string }> {
   if (!id) return { success: false, error: 'ID de agendamento não informado.' }
 
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
   try {
     await requireActiveClinic()
+    const auth = await checkServerAuth(AGENDA_ALLOWED_ROLES)
+    supabase = auth.supabase
   } catch (guardErr: any) {
     return { success: false, error: guardErr.message }
   }
-
-  const supabase = await createServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {

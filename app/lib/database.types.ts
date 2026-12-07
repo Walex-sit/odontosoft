@@ -1240,6 +1240,22 @@ export interface Database {
         Args: Record<string, never>
         Returns: string
       }
+      get_procedimentos_realizados_clinicos: {
+        Args: {
+          p_clinica_id?: string | null
+        }
+        Returns: {
+          id: string
+          clinica_id: string
+          paciente_id: string
+          dentista_id: string
+          procedimento_id: string | null
+          valor_cobrado: number | null
+          comissao_gerada: number | null
+          data_realizacao: string
+          created_at: string
+        }[]
+      }
       get_my_role: {
         Args: Record<string, never>
         Returns: string

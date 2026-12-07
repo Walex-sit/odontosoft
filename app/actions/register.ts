@@ -149,8 +149,7 @@ export async function registrarNovaClinica(payload: {
       }
     }
 
-    // 3. Validação OTP OBRIGATÓRIA no servidor (Pilar de Segurança Etapa 6)
-    // O código deve pertencer ao e-mail autenticado, estar dentro da validade e não ter sido consumido
+    // 3. Verifica o perfil do usuário ANTES de consumir o OTP (fail-closed)
     if (!user.email) {
       return {
         success: false,
@@ -158,20 +157,19 @@ export async function registrarNovaClinica(payload: {
       }
     }
 
-    const otpValidation = await validarEConsumirCodigoOtp(user.email, cleanCodigoOtp)
-    if (!otpValidation.success) {
-      return {
-        success: false,
-        error: otpValidation.error || 'Código de validação OTP inválido, expirado ou já utilizado.',
-      }
-    }
-
-    // 4. Verifica se o perfil do usuário já possui clínica vinculada ou role super_admin
-    const { data: existingProfile } = await supabaseAdmin
+    const { data: existingProfile, error: existingProfileError } = await supabaseAdmin
       .from('user_profiles')
       .select('id, clinica_id, role')
       .eq('id', user.id)
       .maybeSingle()
+
+    if (existingProfileError) {
+      console.error('[registrarNovaClinica] Erro ao consultar perfil do utilizador:', existingProfileError.message)
+      return {
+        success: false,
+        error: 'Erro ao verificar o perfil do utilizador. Tente novamente.',
+      }
+    }
 
     if (existingProfile?.role === 'super_admin') {
       return {
@@ -181,17 +179,24 @@ export async function registrarNovaClinica(payload: {
     }
 
     if (existingProfile?.clinica_id) {
-      // Se já tem clínica vinculada, garante SEMPRE a role 'admin_clinica'.
-      // Qualquer role diferente (dentista, recepcao, financeiro, admin, null)
-      // é corrigida aqui — o primeiro utilizador de /register nunca pode ter
-      // um perfil restrito.
-      if (existingProfile.role !== 'admin_clinica') {
-        await supabaseAdmin
-          .from('user_profiles')
-          .update({ role: 'admin_clinica' })
-          .eq('id', user.id)
+      if (existingProfile.role === 'admin_clinica') {
+        return { success: true }
       }
-      return { success: true }
+
+      return {
+        success: false,
+        error: 'Operação não permitida: sua conta já está vinculada a uma clínica.',
+      }
+    }
+
+    // 4. Validação OTP OBRIGATÓRIA no servidor (Pilar de Segurança Etapa 6)
+    // O código deve pertencer ao e-mail autenticado, estar dentro da validade e não ter sido consumido
+    const otpValidation = await validarEConsumirCodigoOtp(user.email, cleanCodigoOtp)
+    if (!otpValidation.success) {
+      return {
+        success: false,
+        error: otpValidation.error || 'Código de validação OTP inválido, expirado ou já utilizado.',
+      }
     }
 
     // 4. Validação de Unicidade do Nome da Clínica (requisito estrito contra duplicidades e spam)

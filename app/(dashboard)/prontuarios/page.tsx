@@ -116,9 +116,9 @@ export default function Prontuarios() {
         <div className="p-4 flex-1 overflow-y-auto flex flex-col gap-4">
           <div>
             <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5">Paciente</label>
-            <select 
-              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-md text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors" 
-              value={pacienteId} 
+            <select
+              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-md text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
+              value={pacienteId}
               onChange={(e) => setPacienteId(e.target.value)}
             >
               <option value="">Selecione um paciente...</option>
@@ -129,25 +129,25 @@ export default function Prontuarios() {
           </div>
           <div>
             <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5">Tratamento</label>
-            <input 
-              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-md text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors" 
-              placeholder="Ex: Limpeza profilática" 
-              value={tratamento} 
-              onChange={(e) => setTratamento(e.target.value)} 
+            <input
+              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-md text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
+              placeholder="Ex: Limpeza profilática"
+              value={tratamento}
+              onChange={(e) => setTratamento(e.target.value)}
             />
           </div>
           <div className="flex-1 flex flex-col">
             <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5">Descrição / Evolução</label>
-            <textarea 
-              className="w-full flex-1 min-h-[120px] px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-md text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors resize-y" 
-              placeholder="Descreva o atendimento realizado..." 
-              value={descricao} 
-              onChange={(e) => setDescricao(e.target.value)} 
+            <textarea
+              className="w-full flex-1 min-h-[120px] px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-md text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors resize-y"
+              placeholder="Descreva o atendimento realizado..."
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
             />
           </div>
           <div className="pt-2">
-            <button 
-              onClick={salvarProntuario} 
+            <button
+              onClick={salvarProntuario}
               disabled={!pacienteId || !descricao.trim()}
               className="w-full bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] disabled:bg-[var(--border-medium)] disabled:text-[var(--text-primary)] text-[var(--on-primary)] px-4 py-2.5 rounded-md font-bold text-sm transition-colors"
             >
@@ -161,10 +161,10 @@ export default function Prontuarios() {
       <main className="flex-1 flex flex-col h-full bg-[var(--bg-surface)] relative">
         <header className="h-14 border-b border-[var(--border)] flex items-center px-6 shrink-0 gap-4">
           <Search className="h-4 w-4 text-[var(--text-muted)]" />
-          <input 
-            type="text" 
-            placeholder="Buscar prontuários..." 
-            className="bg-transparent border-none focus:outline-none text-sm text-[var(--text-primary)] w-full placeholder-[var(--text-secondary)]" 
+          <input
+            type="text"
+            placeholder="Buscar prontuários..."
+            className="bg-transparent border-none focus:outline-none text-sm text-[var(--text-primary)] w-full placeholder-[var(--text-secondary)]"
           />
         </header>
 

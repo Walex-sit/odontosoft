@@ -1,15 +1,15 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { 
-  Calendar, 
-  UserPlus, 
-  DollarSign, 
-  AlertTriangle, 
-  X, 
-  Bell, 
-  ShieldAlert, 
-  Package, 
+import {
+  Calendar,
+  UserPlus,
+  DollarSign,
+  AlertTriangle,
+  X,
+  Bell,
+  ShieldAlert,
+  Package,
   CheckCheck,
   ChevronRight,
   Sparkles
@@ -100,7 +100,7 @@ export default function NotificacoesDropdown({
   return (
     <>
       {/* Backdrop transparente para fechamento em mobile */}
-      <div 
+      <div
         className="fixed inset-0 z-40 sm:hidden"
         onClick={onClose}
       />
@@ -167,9 +167,8 @@ export default function NotificacoesDropdown({
                     onMarkAsRead(item.id)
                     if (item.link) onClose()
                   }}
-                  className={`p-4 flex gap-3.5 hover:bg-[var(--bg-base)] dark:hover:bg-[var(--border)] transition-colors cursor-pointer relative ${
-                    item.unread ? 'bg-[var(--primary-subtle)]' : ''
-                  }`}
+                  className={`p-4 flex gap-3.5 hover:bg-[var(--bg-base)] dark:hover:bg-[var(--border)] transition-colors cursor-pointer relative ${item.unread ? 'bg-[var(--primary-subtle)]' : ''
+                    }`}
                 >
                   {/* Unread Indicator */}
                   {item.unread && (
@@ -185,11 +184,10 @@ export default function NotificacoesDropdown({
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-start gap-2 mb-1">
                       <p
-                        className={`text-xs font-bold truncate ${
-                          item.unread
-                            ? 'text-[var(--text-primary)]'
-                            : 'text-[var(--text-secondary)]'
-                        }`}
+                        className={`text-xs font-bold truncate ${item.unread
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)]'
+                          }`}
                       >
                         {item.title}
                       </p>
@@ -229,7 +227,7 @@ export default function NotificacoesDropdown({
           <span className="flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" /> Sistema Operacional
           </span>
-          <button 
+          <button
             onClick={onClearAll}
             className="font-bold text-[var(--primary)] hover:underline"
           >

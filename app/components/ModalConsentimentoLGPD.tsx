@@ -467,7 +467,7 @@ export default function ModalConsentimentoLGPD({
   return (
     <div data-testid="modal-consentimento-lgpd" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--bg-base)] animate-in fade-in duration-200">
       <div className="relative w-full max-w-2xl max-h-[90vh] bg-[var(--bg-surface)] rounded-3xl shadow-md border border-[var(--border)] flex flex-col overflow-hidden">
-        
+
         {/* Header */}
         <div className="px-6 py-5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--bg-base)] dark:bg-[var(--bg-surface)]">
           <div className="flex items-center gap-3">
@@ -495,7 +495,7 @@ export default function ModalConsentimentoLGPD({
 
         {/* Body rolável */}
         <div className="p-6 overflow-y-auto space-y-6 text-sm text-[var(--text-secondary)]">
-          
+
           {/* Card Informativo Base Legal */}
           <div className="bg-[var(--primary-subtle)] border border-[var(--primary)]/30 rounded-2xl p-4 flex gap-3 text-xs leading-relaxed">
             <Info className="h-4 w-4 text-[var(--primary)] shrink-0 mt-0.5" />
@@ -519,11 +519,10 @@ export default function ModalConsentimentoLGPD({
                     type="button"
                     data-testid={`termo-item-${t.id}`}
                     onClick={() => setTermoSelecionadoId(t.id)}
-                    className={`p-3 rounded-xl border text-left flex items-start justify-between transition-all ${
-                      termoSelecionadoId === t.id
-                        ? 'bg-[var(--primary-subtle)] border-[var(--primary)]/40 text-[var(--primary)]  ring-1 ring-[var(--primary)]'
-                        : 'bg-[var(--bg-base)] border-[var(--border)]  text-[var(--text-secondary)] hover:border-[var(--border-medium)]'
-                    }`}
+                    className={`p-3 rounded-xl border text-left flex items-start justify-between transition-all ${termoSelecionadoId === t.id
+                      ? 'bg-[var(--primary-subtle)] border-[var(--primary)]/40 text-[var(--primary)]  ring-1 ring-[var(--primary)]'
+                      : 'bg-[var(--bg-base)] border-[var(--border)]  text-[var(--text-secondary)] hover:border-[var(--border-medium)]'
+                      }`}
                   >
                     <div>
                       <div className="flex items-center gap-2 font-bold text-xs">
@@ -636,18 +635,16 @@ export default function ModalConsentimentoLGPD({
                     key={fin.id}
                     data-testid={`finalidade-toggle-${fin.id}`}
                     onClick={() => toggleFinalidade(fin.id)}
-                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start gap-3.5 select-none ${
-                      isChecked
-                        ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/70'
-                        : 'bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border-[var(--border)] hover:border-[var(--border-medium)] '
-                    }`}
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start gap-3.5 select-none ${isChecked
+                      ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/70'
+                      : 'bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border-[var(--border)] hover:border-[var(--border-medium)] '
+                      }`}
                   >
                     <div
-                      className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                        isChecked
-                          ? 'bg-emerald-500 text-white shadow-sm'
-                          : 'bg-[var(--border)] dark:bg-[var(--border)] text-[var(--text-muted)]'
-                      }`}
+                      className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isChecked
+                        ? 'bg-emerald-500 text-white shadow-sm'
+                        : 'bg-[var(--border)] dark:bg-[var(--border)] text-[var(--text-muted)]'
+                        }`}
                     >
                       <IconComponent className="h-4 w-4" />
                     </div>
@@ -655,20 +652,18 @@ export default function ModalConsentimentoLGPD({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`text-sm font-bold ${
-                            isChecked
-                              ? 'text-[var(--text-primary)]'
-                              : 'text-[var(--text-muted)] line-through'
-                          }`}
+                          className={`text-sm font-bold ${isChecked
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)] line-through'
+                            }`}
                         >
                           {fin.label}
                         </span>
                         <span
-                          className={`text-xs font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                            isChecked
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
-                              : 'bg-[var(--border)] text-[var(--text-secondary)] dark:bg-[var(--border)] dark:text-[var(--text-muted)]'
-                          }`}
+                          className={`text-xs font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${isChecked
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
+                            : 'bg-[var(--border)] text-[var(--text-secondary)] dark:bg-[var(--border)] dark:text-[var(--text-muted)]'
+                            }`}
                         >
                           {isChecked ? 'Autorizado' : 'Negado'}
                         </span>

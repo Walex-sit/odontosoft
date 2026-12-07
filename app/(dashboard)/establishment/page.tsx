@@ -18,8 +18,8 @@ export default function AssinaturaPage() {
   // Faturas dinâmicas — integração futura com Stripe Billing
   const [faturas] = useState<Fatura[]>([])
 
-  function handleDownloadRecibo(faturaId: string) {
-    toast.success(`Download do recibo ${faturaId} iniciado com sucesso.`)
+  function handleDownloadRecibo(_faturaId: string) {
+    toast.info('Download de recibos indisponível nesta versão.')
   }
 
   function handlePagarFatura(fatura: { id: string, valor: number }) {
