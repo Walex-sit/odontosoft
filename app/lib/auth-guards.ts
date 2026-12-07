@@ -62,40 +62,41 @@ export async function requireActiveClinic(): Promise<ActiveClinicContext> {
   const isSuper = profile.role === 'super_admin'
   const isLifetime = profile.is_lifetime === true
 
-  // super_admin sem clínica vinculada é permitido como operador global ou em contexto
-  if (!profile.clinica_id) {
-    if (isSuper) {
-      // Verificar se o super_admin selecionou um contexto ativo de clínica
-      const { data: contextRows } = await (supabase.rpc as any)('get_super_admin_context')
-      if (contextRows && contextRows.length > 0) {
-        const active = contextRows[0]
-        return {
-          user: { id: user.id, email: user.email },
-          profile: { ...profile, clinica_id: active.clinica_id } as any,
-          clinica: {
-            id: active.clinica_id,
-            nome: active.nome,
-            status_assinatura: active.status_assinatura || 'ativo',
-            trial_ends_at: null,
-            ativo: active.ativo ?? true,
-          },
-          supabase,
-        }
-      }
-
+  // super_admin é permitido apenas como operador global ou em contexto explicitamente selecionado
+  if (isSuper) {
+    // Verificar se o super_admin selecionou um contexto ativo de clínica
+    const { data: contextRows } = await (supabase.rpc as any)('get_super_admin_context')
+    if (contextRows && contextRows.length > 0) {
+      const active = contextRows[0]
       return {
         user: { id: user.id, email: user.email },
-        profile: profile as any,
+        profile: { ...profile, clinica_id: active.clinica_id } as any,
         clinica: {
-          id: '',
-          nome: 'Administração Global',
-          status_assinatura: 'ativo',
+          id: active.clinica_id,
+          nome: active.nome,
+          status_assinatura: active.status_assinatura || 'ativo',
           trial_ends_at: null,
-          ativo: true,
+          ativo: active.ativo ?? true,
         },
         supabase,
       }
     }
+
+    return {
+      user: { id: user.id, email: user.email },
+      profile: { ...profile, clinica_id: null } as any,
+      clinica: {
+        id: '',
+        nome: 'Administração Global',
+        status_assinatura: 'ativo',
+        trial_ends_at: null,
+        ativo: true,
+      },
+      supabase,
+    }
+  }
+
+  if (!profile.clinica_id) {
     throw new Error('Acesso bloqueado: Usuário não vinculado a nenhuma clínica.')
   }
 

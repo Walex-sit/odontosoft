@@ -19,6 +19,7 @@ import { cookies } from 'next/headers'
 import { checkServerAuth } from '@/app/lib/rbac'
 import { supabaseAdmin } from '@/app/lib/supabase/admin'
 import { DB_PLAN_CATALOG, getDbPlanInfo } from '@/app/lib/plans'
+import { summarizeClinicsStatus } from '@/app/lib/admin-classification'
 
 const CONTEXT_COOKIE_NAME = 'odontosoft_admin_context'
 
@@ -114,11 +115,13 @@ export async function getGlobalPlatformMetrics(): Promise<{
     if (clinicasErr) throw new Error(clinicasErr.message)
 
     const list = clinicas || []
-    const totalClinicas = list.length
-    const clinicasAtivas = list.filter((c: any) => c.status_assinatura === 'ativo' && c.ativo).length
-    const clinicasTrial = list.filter((c: any) => c.status_assinatura === 'trial').length
-    const clinicasInadimplentes = list.filter((c: any) => c.status_assinatura === 'inadimplente').length
-    const clinicasCanceladas = list.filter((c: any) => c.status_assinatura === 'cancelado' || !c.ativo).length
+    const {
+      totalClinicas,
+      clinicasAtivas,
+      clinicasTrial,
+      clinicasInadimplentes,
+      clinicasCanceladas,
+    } = summarizeClinicsStatus(list)
 
     // MRR Estimado usando tabela oficial compartilhada em app/lib/plans.ts
     const mrrEstimado = list
@@ -665,6 +668,44 @@ export async function exitClinicContextAction(): Promise<{
   }
 }
 
+// ─── 6b. Resolução segura de rota pós-login ──────────────────────────────────
+
+export async function resolvePostLoginRedirectAction(): Promise<string> {
+  try {
+    const { createServerClient } = await import('@/app/lib/supabase/server')
+    const supabase = await createServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+
+    if (!user) {
+      return '/login'
+    }
+
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    if (profile?.role === 'super_admin') {
+      // Novo login de super_admin: limpar qualquer contexto residual de clínica
+      const { error: rpcErr } = await (supabase.rpc as any)('clear_super_admin_context')
+      if (rpcErr) {
+        console.warn('[admin-global.resolvePostLoginRedirectAction] RPC warning:', rpcErr.message)
+      }
+
+      const cookieStore = await cookies()
+      cookieStore.delete(CONTEXT_COOKIE_NAME)
+
+      return '/admin'
+    }
+
+    return '/overview'
+  } catch (err: any) {
+    console.error('[admin-global.resolvePostLoginRedirectAction] Erro:', err.message)
+    return '/overview'
+  }
+}
+
 // ─── 7. Consultar Contexto Ativo ─────────────────────────────────────────────
 
 export async function getActiveClinicContextAction(): Promise<{
@@ -710,6 +751,44 @@ export async function getActiveClinicContextAction(): Promise<{
       clinica: null,
       error: err.message,
     }
+  }
+}
+
+export interface RecentAdminActivityItem {
+  id: string
+  action: string
+  entity: string | null
+  created_at: string | null
+  clinica_id: string | null
+}
+
+/**
+ * Busca os registros mais recentes de atividade administrativa em system_logs.
+ */
+export async function getRecentAdminActivityAction(limit = 8): Promise<{
+  success: boolean
+  data?: RecentAdminActivityItem[]
+  error?: string
+}> {
+  try {
+    await checkServerAuth(['super_admin'])
+
+    const safeLimit = Math.min(Math.max(1, limit), 20)
+    const { data, error } = await supabaseAdmin
+      .from('system_logs')
+      .select('id, action, entity, created_at, clinica_id')
+      .order('created_at', { ascending: false })
+      .limit(safeLimit)
+
+    if (error) throw new Error(error.message)
+
+    return {
+      success: true,
+      data: (data || []) as RecentAdminActivityItem[],
+    }
+  } catch (err: any) {
+    console.error('[admin-global.getRecentAdminActivityAction] Erro:', err.message)
+    return { success: false, error: err.message }
   }
 }
 

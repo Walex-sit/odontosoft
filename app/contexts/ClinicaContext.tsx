@@ -38,6 +38,9 @@ export function ClinicaProvider({ children }: { children: React.ReactNode }) {
 
   const fetchClinicaData = async () => {
     if (!session?.user?.id) {
+      invalidateCache('clinica:info')
+      setClinica(null)
+      setIsSuperAdminContext(false)
       setLoading(false)
       return
     }
@@ -50,11 +53,11 @@ export function ClinicaProvider({ children }: { children: React.ReactNode }) {
         .eq('id', session.user.id)
         .maybeSingle()
 
-      let targetClinicaId = profile?.clinica_id
+      let targetClinicaId = profile?.role === 'super_admin' ? null : profile?.clinica_id
       let isSuperAdminCtx = false
 
-      // Para super_admin sem clínica fixa: verificar se há contexto administrativo ativo
-      if (!targetClinicaId && profile?.role === 'super_admin') {
+      // Para super_admin: verificar apenas se há contexto administrativo ativo explícito
+      if (profile?.role === 'super_admin') {
         const { data: ctx } = await supabase
           .from('super_admin_clinic_contexts')
           .select('clinica_id')

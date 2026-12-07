@@ -179,7 +179,26 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(deniedUrl)
       }
 
-      if (isLifetime || isSuperAdmin) {
+      if (isSuperAdmin) {
+        // Se super_admin tentar acessar rota de clínica sem contexto ativo selecionado,
+        // redirecionar para o Painel Global (/admin)
+        if (!pathname.startsWith('/admin')) {
+          const { data: activeCtx } = await supabase
+            .from('super_admin_clinic_contexts')
+            .select('clinica_id')
+            .eq('user_id', user.id)
+            .maybeSingle()
+
+          if (!activeCtx?.clinica_id) {
+            const adminUrl = new URL('/admin', request.nextUrl.origin)
+            return NextResponse.redirect(adminUrl)
+          }
+        }
+        // Acesso vitalício irrestrito permanente — nunca é bloqueado por trial
+        return response
+      }
+
+      if (isLifetime) {
         // Acesso vitalício irrestrito permanente — nunca é bloqueado por trial
         return response
       }
