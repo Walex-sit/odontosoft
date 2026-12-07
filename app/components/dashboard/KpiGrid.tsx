@@ -3,7 +3,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ClipboardCheck,
   Clock,
+  FileText,
   Info,
   TrendingDown,
   TrendingUp,
@@ -158,6 +160,14 @@ export function KpiGrid({ data, role, isLoading, error, onRetry }: KpiGridProps)
   const animAReceber = useAnimatedNumber(data?.aReceber ?? null, !isLoading);
   const animComparecimento = useAnimatedNumber(data?.comparecimento?.value ?? null, !isLoading);
   const animPacientesNovos = useAnimatedNumber(data?.pacientesNovos?.value ?? null, !isLoading);
+  const animProcedimentos = useAnimatedNumber(
+    data?.procedimentosRealizados?.value ?? null,
+    !isLoading
+  );
+  const animProntuarios = useAnimatedNumber(
+    data?.prontuariosRegistrados?.value ?? null,
+    !isLoading
+  );
 
   if (isLoading) {
     return (
@@ -257,6 +267,40 @@ export function KpiGrid({ data, role, isLoading, error, onRetry }: KpiGridProps)
         icon={UserPlus}
         isEmpty={novosVal === 0}
         emptyHint="Nenhum cadastro no período"
+      />
+    );
+  }
+
+  if (showClinical && data.procedimentosRealizados) {
+    const procsVal = animProcedimentos;
+    cards.push(
+      <KpiCardItem
+        key="procedimentos_realizados"
+        label="Procedimentos realizados"
+        tooltip="Quantidade de procedimentos clínicos realizados no período selecionado."
+        formattedValue={procsVal === null ? '—' : formatNumberCompact(Math.round(procsVal))}
+        deltaPercent={data.procedimentosRealizados.deltaPercent}
+        subtitle="Sem base anterior"
+        icon={ClipboardCheck}
+        isEmpty={procsVal === 0}
+        emptyHint="Nenhum procedimento no período"
+      />
+    );
+  }
+
+  if (showClinical && data.prontuariosRegistrados) {
+    const prontVal = animProntuarios;
+    cards.push(
+      <KpiCardItem
+        key="prontuarios_registrados"
+        label="Prontuários registrados"
+        tooltip="Evoluções clínicas registradas (não canceladas) no período selecionado."
+        formattedValue={prontVal === null ? '—' : formatNumberCompact(Math.round(prontVal))}
+        deltaPercent={data.prontuariosRegistrados.deltaPercent}
+        subtitle="Sem base anterior"
+        icon={FileText}
+        isEmpty={prontVal === 0}
+        emptyHint="Nenhum registro no período"
       />
     );
   }

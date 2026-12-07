@@ -87,6 +87,24 @@ export async function fetchComplianceStats(): Promise<{
     return { success: false, data: null, error: 'Não autorizado.' }
   }
 
+  const { data: profile, error: profileError } = await supabase
+    .from('user_profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (
+    profileError ||
+    !profile ||
+    !['super_admin', 'admin_clinica', 'admin'].includes(profile.role || '')
+  ) {
+    return {
+      success: false,
+      data: null,
+      error: 'Acesso negado: apenas administradores podem consultar estatísticas de conformidade LGPD.',
+    }
+  }
+
   const { data: pacientesData, error: pacError } = await supabase
     .from('pacientes')
     .select('lgpd_aceite')

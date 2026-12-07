@@ -1465,9 +1465,39 @@ export default function ConfiguracoesPage() {
                     <option value="login">Login</option>
                     <option value="logout">Logout</option>
                   </select>
-                  {/* Botão exportar (UI) */}
+                  {/* Botão exportar CSV */}
                   <button
-                    onClick={() => toast.info('Exportação CSV em breve!')}
+                    onClick={() => {
+                      if (!auditLogs || auditLogs.length === 0) {
+                        toast.error('Nenhum log disponível para exportar.')
+                        return
+                      }
+                      const escapeCsv = (val: unknown) => {
+                        const str = String(val ?? '')
+                        return `"${str.replace(/"/g, '""')}"`
+                      }
+                      const header = ['Data', 'Ação', 'Entidade', 'Usuário', 'Detalhes'].join(',')
+                      const rows = auditLogs.map((log: any) =>
+                        [
+                          escapeCsv(log.created_at ? new Date(log.created_at).toLocaleString('pt-BR') : ''),
+                          escapeCsv(log.action || ''),
+                          escapeCsv(log.entity_type || ''),
+                          escapeCsv(log.user_name || log.user_id || ''),
+                          escapeCsv(typeof log.details === 'string' ? log.details : JSON.stringify(log.details ?? '')),
+                        ].join(',')
+                      )
+                      const csvContent = '\uFEFF' + [header, ...rows].join('\n')
+                      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+                      document.body.appendChild(a)
+                      a.click()
+                      document.body.removeChild(a)
+                      URL.revokeObjectURL(url)
+                      toast.success('Logs exportados em CSV com sucesso!')
+                    }}
                     className="flex items-center gap-1.5 px-3 py-2 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] transition-all"
                   >
                     <Download className="h-3.5 w-3.5" /> CSV

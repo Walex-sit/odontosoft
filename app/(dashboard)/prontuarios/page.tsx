@@ -14,8 +14,9 @@
 
 import { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
-import { Search } from 'lucide-react'
+import { Search, Paperclip } from 'lucide-react'
 import { useAuth } from '@/app/components/RequireAuth'
+import ProntuarioAnexosModal from '@/app/components/ProntuarioAnexosModal'
 
 interface PacienteItem {
   id: string
@@ -43,6 +44,11 @@ export default function Prontuarios() {
   const [descricao, setDescricao] = useState('')
   const [tratamento, setTratamento] = useState('')
   const [carregando, setCarregando] = useState(true)
+  const [anexosModalProntuario, setAnexosModalProntuario] = useState<{
+    id: string
+    pacienteId: string
+    pacienteNome: string
+  } | null>(null)
 
   async function carregarDados() {
     try {
@@ -184,12 +190,13 @@ export default function Prontuarios() {
                   <th className="px-4 py-3 font-semibold text-[var(--text-secondary)] text-xs uppercase tracking-wider w-48">Paciente</th>
                   <th className="px-4 py-3 font-semibold text-[var(--text-secondary)] text-xs uppercase tracking-wider w-48">Tratamento</th>
                   <th className="px-4 py-3 font-semibold text-[var(--text-secondary)] text-xs uppercase tracking-wider">Evolução / Descrição</th>
+                  <th className="px-4 py-3 font-semibold text-[var(--text-secondary)] text-xs uppercase tracking-wider w-28 text-right">Anexos</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-700/50">
                 {carregando ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-[var(--text-muted)] text-sm">
+                    <td colSpan={5} className="px-4 py-8 text-center text-[var(--text-muted)] text-sm">
                       <div className="flex justify-center items-center">
                         <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[var(--primary)]/40"></div>
                       </div>
@@ -197,7 +204,7 @@ export default function Prontuarios() {
                   </tr>
                 ) : prontuarios.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-[var(--text-muted)] text-sm">
+                    <td colSpan={5} className="px-4 py-8 text-center text-[var(--text-muted)] text-sm">
                       Nenhum prontuário registrado.
                     </td>
                   </tr>
@@ -222,6 +229,24 @@ export default function Prontuarios() {
                       <td className="px-4 py-3 text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
                         {p.descricao}
                       </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {p.paciente_id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAnexosModalProntuario({
+                                id: p.id,
+                                pacienteId: p.paciente_id!,
+                                pacienteNome: p.pacientes?.nome || 'Paciente',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--border)]/30 text-xs font-semibold text-[var(--text-primary)] transition-colors"
+                          >
+                            <Paperclip className="h-3.5 w-3.5" />
+                            Anexos
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -230,6 +255,16 @@ export default function Prontuarios() {
           </div>
         </div>
       </main>
+
+      {anexosModalProntuario && (
+        <ProntuarioAnexosModal
+          isOpen={true}
+          onClose={() => setAnexosModalProntuario(null)}
+          prontuarioId={anexosModalProntuario.id}
+          pacienteId={anexosModalProntuario.pacienteId}
+          pacienteNome={anexosModalProntuario.pacienteNome}
+        />
+      )}
     </div>
   )
 }

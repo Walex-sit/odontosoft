@@ -39,6 +39,8 @@ export interface DashboardKpisResponse {
   aReceber: number | null;
   comparecimento: KpiMetric | null;
   pacientesNovos: KpiMetric | null;
+  procedimentosRealizados: KpiMetric | null;
+  prontuariosRegistrados: KpiMetric | null;
 }
 
 export interface ReceitaDespesaMesPoint {

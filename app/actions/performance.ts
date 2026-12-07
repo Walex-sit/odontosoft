@@ -237,7 +237,7 @@ export async function fetchExtratoComissoes(
     const [realizadosData, procedimentosRes, pacientesRes] = await Promise.all([
       fetchProcedimentosClinicosFiltrados(supabase, clinicaId, dentistaId, dateLimit),
       supabase.from('procedimentos').select('id, nome'),
-      supabase.from('pacientes').select('id, nome'),
+      supabase.rpc('get_pacientes_resumo_financeiro', { p_clinica_id: clinicaId }),
     ]);
 
     const procMap = new Map((procedimentosRes.data || []).map((p) => [p.id, p.nome]));

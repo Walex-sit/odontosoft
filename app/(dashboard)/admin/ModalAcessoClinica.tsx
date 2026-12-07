@@ -39,7 +39,7 @@ export function ModalAcessoClinica({ clinica, onClose }: ModalAcessoClinicaProps
 
   if (!clinica) return null
 
-  async function handleAcessar(moduloDestino = '/agenda') {
+  async function handleAcessar(moduloDestino = '/overview') {
     if (!clinica) return
     setConectando(true)
     try {
@@ -140,7 +140,7 @@ export function ModalAcessoClinica({ clinica, onClose }: ModalAcessoClinicaProps
           </button>
 
           <button
-            onClick={() => handleAcessar('/agenda')}
+            onClick={() => handleAcessar('/overview')}
             disabled={conectando}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold  active:scale-95 transition-all cursor-pointer disabled:opacity-60"
           >

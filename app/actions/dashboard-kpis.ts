@@ -39,6 +39,15 @@ interface PacienteIdRow {
   id: string;
 }
 
+interface ProcedimentoRealizadoIdRow {
+  id: string;
+}
+
+interface ProntuarioRow {
+  id: string;
+  status: string | null;
+}
+
 export async function fetchDashboardKpis(
   periodKey: DashboardPeriodKey = '30d'
 ): Promise<{ success: boolean; data?: DashboardKpisResponse; error?: string }> {
@@ -59,6 +68,10 @@ export async function fetchDashboardKpis(
       agendaPrevRes,
       pacientesCurRes,
       pacientesPrevRes,
+      procsCurRes,
+      procsPrevRes,
+      prontuariosCurRes,
+      prontuariosPrevRes,
     ] = await Promise.all([
       showFinancial
         ? selectWithClinicScope<ReceitaRow>(
@@ -146,6 +159,70 @@ export async function fetchDashboardKpis(
             (q) => q.gte('created_at', range.prevStartIso).lte('created_at', range.prevEndIso)
           )
         : Promise.resolve({ data: [] as PacienteIdRow[], error: null }),
+      showClinical
+        ? selectWithClinicScope<ProcedimentoRealizadoIdRow>(
+            'procedimentos_realizados',
+            'id',
+            context.clinicaId,
+            (q) => {
+              let query = q
+                .gte('data_realizacao', range.startIso)
+                .lte('data_realizacao', range.endIso);
+              if (context.role === 'dentista') {
+                query = query.eq('dentista_id', context.userId);
+              }
+              return query;
+            }
+          )
+        : Promise.resolve({ data: [] as ProcedimentoRealizadoIdRow[], error: null }),
+      showClinical
+        ? selectWithClinicScope<ProcedimentoRealizadoIdRow>(
+            'procedimentos_realizados',
+            'id',
+            context.clinicaId,
+            (q) => {
+              let query = q
+                .gte('data_realizacao', range.prevStartIso)
+                .lte('data_realizacao', range.prevEndIso);
+              if (context.role === 'dentista') {
+                query = query.eq('dentista_id', context.userId);
+              }
+              return query;
+            }
+          )
+        : Promise.resolve({ data: [] as ProcedimentoRealizadoIdRow[], error: null }),
+      showClinical
+        ? selectWithClinicScope<ProntuarioRow>(
+            'prontuarios',
+            'id, status',
+            context.clinicaId,
+            (q) => {
+              let query = q
+                .gte('data_registro', range.startIso)
+                .lte('data_registro', range.endIso);
+              if (context.role === 'dentista') {
+                query = query.eq('dentista_id', context.userId);
+              }
+              return query;
+            }
+          )
+        : Promise.resolve({ data: [] as ProntuarioRow[], error: null }),
+      showClinical
+        ? selectWithClinicScope<ProntuarioRow>(
+            'prontuarios',
+            'id, status',
+            context.clinicaId,
+            (q) => {
+              let query = q
+                .gte('data_registro', range.prevStartIso)
+                .lte('data_registro', range.prevEndIso);
+              if (context.role === 'dentista') {
+                query = query.eq('dentista_id', context.userId);
+              }
+              return query;
+            }
+          )
+        : Promise.resolve({ data: [] as ProntuarioRow[], error: null }),
     ]);
 
     const daySummary: DashboardDaySummary = {
@@ -185,6 +262,16 @@ export async function fetchDashboardKpis(
     const novosPrev =
       showClinical && context.role !== 'dentista' ? pacientesPrevRes.data.length : null;
 
+    const procsCur = showClinical ? procsCurRes.data.length : null;
+    const procsPrev = showClinical ? procsPrevRes.data.length : null;
+
+    const prontCur = showClinical
+      ? prontuariosCurRes.data.filter((r) => r.status !== 'cancelada').length
+      : null;
+    const prontPrev = showClinical
+      ? prontuariosPrevRes.data.filter((r) => r.status !== 'cancelada').length
+      : null;
+
     return {
       success: true,
       data: {
@@ -215,6 +302,20 @@ export async function fetchDashboardKpis(
                 deltaPercent: calcularVariacaoPercentual(novosCur, novosPrev),
               }
             : null,
+        procedimentosRealizados: showClinical
+          ? {
+              value: procsCur,
+              previousValue: procsPrev,
+              deltaPercent: calcularVariacaoPercentual(procsCur, procsPrev),
+            }
+          : null,
+        prontuariosRegistrados: showClinical
+          ? {
+              value: prontCur,
+              previousValue: prontPrev,
+              deltaPercent: calcularVariacaoPercentual(prontCur, prontPrev),
+            }
+          : null,
       },
     };
   } catch (err: unknown) {

@@ -11,7 +11,7 @@ vi.mock('@/app/lib/rbac', () => ({
 
 vi.mock('@/app/lib/auth-guards', () => ({
   requireActiveClinic: (...args: any[]) => mockRequireActiveClinic(...args),
-  resolveAuthorizedClinicId: vi.fn().mockResolvedValue('clinica-1'),
+  resolveAuthorizedClinicId: vi.fn().mockResolvedValue({ clinicaId: 'clinica-1', error: null }),
 }))
 
 vi.mock('@/app/lib/logger', () => ({
@@ -41,7 +41,12 @@ vi.mock('@/app/lib/financeiro-utils', () => ({
 }))
 
 vi.mock('@/app/lib/agenda-status', () => ({
-  AGENDA_STATUS: { AGENDADA: 'agendada' },
+  AGENDA_STATUS: { AGENDADA: 'agendada', CANCELADO: 'cancelado' },
+}))
+
+vi.mock('@/app/lib/disponibilidade-validation', () => ({
+  validateDisponibilidadeSlot: () => ({ valid: true }),
+  hasAgendamentoConflict: () => false,
 }))
 
 vi.mock('../app/lib/rbac', () => ({
@@ -50,7 +55,7 @@ vi.mock('../app/lib/rbac', () => ({
 
 vi.mock('../app/lib/auth-guards', () => ({
   requireActiveClinic: (...args: any[]) => mockRequireActiveClinic(...args),
-  resolveAuthorizedClinicId: vi.fn().mockResolvedValue('clinica-1'),
+  resolveAuthorizedClinicId: vi.fn().mockResolvedValue({ clinicaId: 'clinica-1', error: null }),
 }))
 
 vi.mock('../app/lib/logger', () => ({

@@ -36,6 +36,12 @@ function createMockSupabase(
         error: null,
       });
     }
+    if (fnName === 'get_pacientes_resumo_financeiro') {
+      return Promise.resolve({
+        data: [{ id: 'pac-1', nome: 'Maria Silva', created_at: new Date().toISOString() }],
+        error: null,
+      });
+    }
     return Promise.resolve({ data: rpcData, error: rpcError });
   });
   const from = vi.fn((table: string) => {

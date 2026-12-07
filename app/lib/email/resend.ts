@@ -172,3 +172,295 @@ Seu código de confirmação para registro de clínica:
     }
   }
 }
+
+export interface SendAppointmentReminderParams {
+  to: string
+  dataFormatada: string
+  horaFormatada: string
+  clinicaNome: string
+  clinicaTelefone?: string | null
+  clinicaEmail?: string | null
+  idempotencyKey?: string
+}
+
+export type ReminderSendOutcome = 'enviado' | 'falhou' | 'indeterminado'
+
+export interface SendAppointmentReminderResult {
+  success: boolean
+  outcome: ReminderSendOutcome
+  resendId?: string
+  errorCode?: string
+  error?: string
+}
+
+const DEFINITIVE_RESEND_ERROR_NAMES = new Set([
+  'validation_error',
+  'missing_required_field',
+  'invalid_api_key',
+  'restricted_api_key',
+  'not_found',
+  'method_not_allowed',
+  'rate_limit_exceeded',
+  'daily_quota_exceeded',
+  'invalid_from_address',
+  'invalid_to_address',
+  'invalid_idempotency_key',
+  'invalid_idempotent_request',
+  'invalid_attachment',
+])
+
+function classifyResendApiError(error: {
+  name?: string
+  message?: string
+  statusCode?: number | null
+}): ReminderSendOutcome {
+  const statusCode = typeof error.statusCode === 'number' ? error.statusCode : null
+  if (statusCode !== null) {
+    if (statusCode >= 500) {
+      return 'indeterminado'
+    }
+    if (statusCode >= 400 && statusCode < 500 && statusCode !== 408 && statusCode !== 409) {
+      return 'falhou'
+    }
+  }
+
+  const name = (error.name || '').trim().toLowerCase()
+  if (DEFINITIVE_RESEND_ERROR_NAMES.has(name)) {
+    return 'falhou'
+  }
+
+  // Sem evidência clara de rejeição definitiva (ex: 5xx, 408, 409, erro genérico de servidor)
+  return 'indeterminado'
+}
+
+function classifyResendException(err: unknown): {
+  outcome: ReminderSendOutcome
+  errorCode: string
+  error: string
+} {
+  const rawMessage = err instanceof Error ? err.message : 'EXCECAO_ENVIO'
+  const lowerMsg = rawMessage.toLowerCase()
+  const errName = err instanceof Error ? err.name : ''
+  const errCode =
+    typeof (err as { code?: unknown })?.code === 'string'
+      ? (err as { code: string }).code
+      : ''
+
+  const isTimeout =
+    errName === 'AbortError' ||
+    errName === 'TimeoutError' ||
+    errCode === 'ETIMEDOUT' ||
+    errCode === 'UND_ERR_HEADERS_TIMEOUT' ||
+    errCode === 'UND_ERR_CONNECT_TIMEOUT' ||
+    lowerMsg.includes('timeout') ||
+    lowerMsg.includes('timed out')
+
+  if (isTimeout) {
+    return {
+      outcome: 'indeterminado',
+      errorCode: 'RESEND_TIMEOUT',
+      error: rawMessage.slice(0, 120),
+    }
+  }
+
+  const isNetworkError =
+    errCode === 'ECONNRESET' ||
+    errCode === 'ECONNREFUSED' ||
+    errCode === 'ENOTFOUND' ||
+    errCode === 'EAI_AGAIN' ||
+    errCode === 'EPIPE' ||
+    errCode === 'UND_ERR_SOCKET' ||
+    lowerMsg.includes('fetch failed') ||
+    lowerMsg.includes('network') ||
+    lowerMsg.includes('socket hang up') ||
+    lowerMsg.includes('econnreset') ||
+    lowerMsg.includes('aborted')
+
+  if (isNetworkError) {
+    return {
+      outcome: 'indeterminado',
+      errorCode: 'RESEND_NETWORK_ERROR',
+      error: rawMessage.slice(0, 120),
+    }
+  }
+
+  // Nunca classificar exceção desconhecida como falha recuperável automaticamente
+  return {
+    outcome: 'indeterminado',
+    errorCode: 'RESEND_EXCEPTION_INDETERMINADA',
+    error: rawMessage.slice(0, 120),
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
+ * Envia e-mail de lembrete de consulta agendada.
+ * Não inclui dados clínicos sensíveis (diagnóstico, procedimento, prontuário).
+ */
+export async function sendAppointmentReminderEmail(
+  params: SendAppointmentReminderParams
+): Promise<SendAppointmentReminderResult> {
+  const cleanEmail = params.to.trim().toLowerCase()
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    (process.env.NODE_ENV === 'production' ? '' : 'OdontoSoft <onboarding@resend.dev>')
+
+  if (process.env.NODE_ENV === 'production') {
+    if (!resendClient) {
+      return {
+        success: false,
+        outcome: 'falhou',
+        errorCode: 'RESEND_NOT_CONFIGURED',
+        error: 'RESEND_API_KEY não configurada em produção.',
+      }
+    }
+    if (!fromEmail) {
+      return {
+        success: false,
+        outcome: 'falhou',
+        errorCode: 'RESEND_FROM_NOT_CONFIGURED',
+        error: 'RESEND_FROM_EMAIL não configurada em produção.',
+      }
+    }
+  }
+
+  if (!resendClient) {
+    return {
+      success: true,
+      outcome: 'enviado',
+      resendId: 'dev-simulated',
+    }
+  }
+
+  const clinicaNomeSafe = escapeHtml(params.clinicaNome)
+  const dataSafe = escapeHtml(params.dataFormatada)
+  const horaSafe = escapeHtml(params.horaFormatada)
+
+  const contatoParts: string[] = []
+  if (params.clinicaTelefone?.trim()) {
+    contatoParts.push(`Telefone: ${params.clinicaTelefone.trim()}`)
+  }
+  if (params.clinicaEmail?.trim()) {
+    contatoParts.push(`E-mail: ${params.clinicaEmail.trim()}`)
+  }
+  const contatoTexto = contatoParts.join(' | ')
+  const contatoHtml = contatoParts.length
+    ? `<p style="font-size: 13px; color: #596470; margin: 16px 0 0;">Canal de contato da clínica: ${escapeHtml(contatoTexto)}</p>`
+    : ''
+
+  const subject = `Lembrete de consulta — ${params.clinicaNome}`
+
+  const htmlBody = `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #EFF1F3; margin: 0; padding: 40px 16px;">
+  <table align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; margin: 0 auto; background-color: #FAFBFB; border-radius: 12px; border: 1px solid #DDE1E5; overflow: hidden;">
+    <tr>
+      <td style="padding: 32px 32px 24px; text-align: center; border-bottom: 1px solid #DDE1E5;">
+        ${renderBrandLogoEmailHtml()}
+        <div style="font-size: 13px; color: #596470; margin-top: 8px;">${clinicaNomeSafe}</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 32px;">
+        <h2 style="font-size: 18px; font-weight: 600; color: #1A2127; margin: 0 0 12px;">Lembrete de Consulta</h2>
+        <p style="font-size: 15px; color: #1A2127; line-height: 1.6; margin: 0 0 20px;">
+          Informamos que você possui uma consulta agendada na clínica <strong>${clinicaNomeSafe}</strong>.
+        </p>
+
+        <div style="background-color: #EFF1F3; border-radius: 8px; padding: 16px 20px; border-left: 4px solid #0F6E7A;">
+          <p style="font-size: 14px; color: #1A2127; margin: 0 0 6px;"><strong>Data:</strong> ${dataSafe}</p>
+          <p style="font-size: 14px; color: #1A2127; margin: 0;"><strong>Horário:</strong> ${horaSafe}</p>
+        </div>
+
+        ${contatoHtml}
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 24px 32px; background-color: #EFF1F3; border-top: 1px solid #DDE1E5; text-align: center;">
+        <p style="font-size: 12px; color: #596470; margin: 0;">
+          © ${new Date().getFullYear()} ${clinicaNomeSafe} · Enviado via OdontoSoft
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim()
+
+  const textBody = [
+    `${params.clinicaNome} - Lembrete de Consulta`,
+    '────────────────────────────────────────',
+    `Você possui uma consulta agendada na clínica ${params.clinicaNome}.`,
+    `Data: ${params.dataFormatada}`,
+    `Horário: ${params.horaFormatada}`,
+    contatoTexto ? `Contato da clínica: ${contatoTexto}` : '',
+    '────────────────────────────────────────',
+    `© ${new Date().getFullYear()} OdontoSoft`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  try {
+    const { data, error } = await resendClient.emails.send(
+      {
+        from: fromEmail,
+        to: [cleanEmail],
+        subject,
+        html: htmlBody,
+        text: textBody,
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined
+    )
+
+    if (error) {
+      const outcome = classifyResendApiError(
+        error as { name?: string; message?: string; statusCode?: number | null }
+      )
+      return {
+        success: false,
+        outcome,
+        errorCode: error.name || 'RESEND_API_ERROR',
+        error:
+          outcome === 'indeterminado'
+            ? 'Resposta ambígua ou erro de servidor no provedor; requer reconciliação.'
+            : 'Falha no envio do lembrete por e-mail.',
+      }
+    }
+
+    if (!data?.id) {
+      return {
+        success: false,
+        outcome: 'indeterminado',
+        errorCode: 'RESEND_AMBIGUOUS_RESPONSE',
+        error: 'Provedor retornou sucesso sem identificador de envio; requer reconciliação.',
+      }
+    }
+
+    return {
+      success: true,
+      outcome: 'enviado',
+      resendId: data.id,
+    }
+  } catch (err: unknown) {
+    const classified = classifyResendException(err)
+    return {
+      success: false,
+      outcome: classified.outcome,
+      errorCode: classified.errorCode,
+      error: classified.error,
+    }
+  }
+}
