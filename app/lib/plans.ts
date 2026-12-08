@@ -202,30 +202,33 @@ export function formatPlanPriceBRL(value: number): string {
   }).format(value)
 }
 
-export interface ClinicPlanDefinition {
-  id: string
+export interface ResolvedClinicPlan {
+  id: 'trial' | PaidPlanId
   nome: string
   limiteProfissionais: number | null
-  limitePacientes: number | null
 }
 
-export function resolveClinicPlan(rawPlan?: string | null): ClinicPlanDefinition {
-  if (!rawPlan || rawPlan.trim().toLowerCase() === 'trial') {
+export function resolveClinicPlan(rawPlano?: string | null): ResolvedClinicPlan {
+  const normalized = (rawPlano || 'trial').toLowerCase().trim()
+  if (normalized === 'trial' || normalized === 'teste' || normalized === 'free') {
     return {
       id: 'trial',
       nome: TRIAL_PLAN.nome,
-      limiteProfissionais: 3,
-      limitePacientes: 100,
+      limiteProfissionais: 1,
     }
   }
-  const info = getDbPlanInfo(rawPlan)
-  const limiteProfissionais =
-    info.dbKey === 'basico' ? 2 : info.dbKey === 'profissional' ? 5 : 10
-  const limitePacientes = info.dbKey === 'basico' ? 500 : null
+  if (normalized === 'basico' || normalized === 'essencial') {
+    const max = PLANOS_SAAS_CATALOG.essencial.maxDentistas
+    return {
+      id: 'essencial',
+      nome: PLANOS_SAAS_CATALOG.essencial.nome,
+      limiteProfissionais: typeof max === 'number' ? max : null,
+    }
+  }
+  const max = PLANOS_SAAS_CATALOG.premium.maxDentistas
   return {
-    id: info.dbKey,
-    nome: info.nome,
-    limiteProfissionais,
-    limitePacientes,
+    id: 'premium',
+    nome: PLANOS_SAAS_CATALOG.premium.nome,
+    limiteProfissionais: typeof max === 'number' ? max : null,
   }
 }

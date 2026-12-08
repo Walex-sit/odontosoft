@@ -1,3 +1,13 @@
+/**
+ * app/lib/agenda-status.ts
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Fonte única de verdade para os status de `agendamentos`.
+ * Corresponde exatamente às strings gravadas pela Agenda (`agenda/page.tsx`,
+ * `DetalhesAgendamentoModal.tsx`, `app/actions/agenda.ts`) e ao default do banco
+ * (`status TEXT NOT NULL DEFAULT 'agendado'` em `20260824000001_initial_schema.sql`).
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
 export const AGENDA_STATUS = {
   AGENDADO: 'agendado',
   CONFIRMADO: 'confirmado',
@@ -17,120 +27,109 @@ export const AGENDA_STATUS_LIST: readonly AgendaStatus[] = [
 ];
 
 export type AgendaStatusKey =
-  | 'agendado'
-  | 'confirmado'
-  | 'aguardando'
+  | AgendaStatus
   | 'em_atendimento'
-  | 'atendido'
-  | 'realizado'
-  | 'concluido'
   | 'faltou'
-  | 'cancelado'
   | 'sem_status';
 
 export interface AgendaStatusMeta {
-  key: AgendaStatusKey;
   label: string;
+  chartColor: string;
   badgeClass: string;
   dotClass: string;
-  chartColor: string;
 }
 
 export const AGENDA_STATUS_META: Record<AgendaStatusKey, AgendaStatusMeta> = {
   agendado: {
-    key: 'agendado',
     label: 'Agendado',
-    badgeClass:
-      'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-700',
-    dotClass: 'bg-slate-500',
-    chartColor: 'var(--chart-5)',
+    chartColor: '#6366f1',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    dotClass: 'bg-indigo-500',
   },
   confirmado: {
-    key: 'confirmado',
     label: 'Confirmado',
-    badgeClass:
-      'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/80',
-    dotClass: 'bg-teal-600 dark:bg-teal-400',
-    chartColor: 'var(--chart-1)',
+    chartColor: '#0ea5e9',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    dotClass: 'bg-sky-500',
   },
-  aguardando: {
-    key: 'aguardando',
-    label: 'Aguardando',
-    badgeClass:
-      'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80',
-    dotClass: 'bg-amber-600 dark:bg-amber-400',
-    chartColor: 'var(--chart-3)',
+  espera: {
+    label: 'Em espera',
+    chartColor: '#f59e0b',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    dotClass: 'bg-amber-500',
   },
   em_atendimento: {
-    key: 'em_atendimento',
     label: 'Em atendimento',
-    badgeClass:
-      'bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800/80',
-    dotClass: 'bg-cyan-600 dark:bg-cyan-400',
-    chartColor: 'var(--chart-1)',
+    chartColor: '#8b5cf6',
+    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+    dotClass: 'bg-violet-500',
   },
   atendido: {
-    key: 'atendido',
     label: 'Atendido',
-    badgeClass:
-      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80',
-    dotClass: 'bg-emerald-600 dark:bg-emerald-400',
-    chartColor: 'var(--chart-2)',
-  },
-  realizado: {
-    key: 'realizado',
-    label: 'Realizado',
-    badgeClass:
-      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80',
-    dotClass: 'bg-emerald-600 dark:bg-emerald-400',
-    chartColor: 'var(--chart-2)',
-  },
-  concluido: {
-    key: 'concluido',
-    label: 'Concluído',
-    badgeClass:
-      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80',
-    dotClass: 'bg-emerald-600 dark:bg-emerald-400',
-    chartColor: 'var(--chart-2)',
+    chartColor: '#10b981',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dotClass: 'bg-emerald-500',
   },
   faltou: {
-    key: 'faltou',
     label: 'Faltou',
-    badgeClass:
-      'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/80',
-    dotClass: 'bg-rose-600 dark:bg-rose-400',
-    chartColor: 'var(--chart-4)',
+    chartColor: '#f97316',
+    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+    dotClass: 'bg-orange-500',
   },
   cancelado: {
-    key: 'cancelado',
     label: 'Cancelado',
-    badgeClass:
-      'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-900/70 dark:text-stone-300 dark:border-stone-700',
-    dotClass: 'bg-stone-500',
-    chartColor: 'var(--chart-5)',
+    chartColor: '#ef4444',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    dotClass: 'bg-rose-500',
   },
   sem_status: {
-    key: 'sem_status',
     label: 'Sem status',
-    badgeClass:
-      'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700',
+    chartColor: '#94a3b8',
+    badgeClass: 'bg-slate-50 text-slate-600 border-slate-200',
     dotClass: 'bg-slate-400',
-    chartColor: 'var(--chart-5)',
   },
 };
 
-export function normalizeAgendaStatus(raw?: string | null): AgendaStatusKey {
-  if (!raw) return 'sem_status';
-  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, '_');
-  if (cleaned === 'espera') return 'aguardando';
-  if (cleaned in AGENDA_STATUS_META) {
-    return cleaned as AgendaStatusKey;
-  }
-  if (cleaned === 'concluído') return 'concluido';
-  if (cleaned === 'no_show' || cleaned === 'ausente') return 'faltou';
-  return 'sem_status';
-}
+export function normalizeAgendaStatus(raw: string | null | undefined): AgendaStatusKey {
+  const normalized = (raw ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '_');
 
-export function getAgendaStatusMeta(raw?: string | null): AgendaStatusMeta {
-  return AGENDA_STATUS_META[normalizeAgendaStatus(raw)];
+  if (!normalized) return 'sem_status';
+
+  switch (normalized) {
+    case 'confirmado':
+    case 'confirmed':
+      return 'confirmado';
+    case 'espera':
+    case 'aguardando':
+    case 'waiting':
+      return 'espera';
+    case 'em_atendimento':
+    case 'atendimento':
+    case 'in_progress':
+      return 'em_atendimento';
+    case 'atendido':
+    case 'realizado':
+    case 'concluido':
+    case 'finalizado':
+    case 'completed':
+      return 'atendido';
+    case 'faltou':
+    case 'falta':
+    case 'no_show':
+    case 'ausente':
+      return 'faltou';
+    case 'cancelado':
+    case 'canceled':
+    case 'cancelled':
+      return 'cancelado';
+    case 'agendado':
+    case 'scheduled':
+    default:
+      return 'agendado';
+  }
 }

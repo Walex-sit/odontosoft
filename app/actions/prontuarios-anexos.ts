@@ -29,20 +29,7 @@ import {
 const ANEXOS_ALLOWED_ROLES = ['super_admin', 'admin_clinica', 'admin', 'dentista']
 const ADMIN_ROLES = ['super_admin', 'admin_clinica', 'admin']
 
-export interface ProntuarioAnexoItem {
-  id: string
-  clinica_id: string
-  paciente_id: string
-  prontuario_id: string
-  nome_original: string
-  categoria: AnexoCategoria
-  mime_type: string
-  tamanho_bytes: number
-  descricao: string | null
-  uploaded_by: string
-  created_at: string
-  profissional_nome?: string | null
-}
+import type { ProntuarioAnexoItem } from '@/app/lib/prontuarios-anexos-types'
 
 type ActionResult<T = void> =
   | { success: true; data: T }

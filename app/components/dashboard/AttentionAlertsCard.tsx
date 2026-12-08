@@ -47,6 +47,8 @@ function getCategoryIcon(category: DashboardAlertItem['category']) {
       return CalendarClock;
     case 'consultas_sem_baixa':
       return ClipboardCheck;
+    default:
+      return AlertTriangle;
   }
 }
 

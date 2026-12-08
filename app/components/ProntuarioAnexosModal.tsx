@@ -15,9 +15,9 @@ import {
   deleteProntuarioAnexo,
   getAnexoSignedUrl,
   listProntuarioAnexos,
-  ProntuarioAnexoItem,
   uploadProntuarioAnexo,
 } from '@/app/actions/prontuarios-anexos'
+import type { ProntuarioAnexoItem } from '@/app/lib/prontuarios-anexos-types'
 import {
   ANEXO_CATEGORIAS,
   AnexoCategoria,

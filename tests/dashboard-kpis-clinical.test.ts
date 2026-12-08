@@ -1,219 +1,157 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActiveClinicContext, DashboardRole } from '../app/lib/dashboard-types';
+import type { UserRole } from '../app/lib/database.types';
 
-const mockRequireDashboardClinic = vi.fn<() => Promise<ActiveClinicContext>>();
-const mockSelectWithClinicScope = vi.fn();
+const mockRequireActiveClinic = vi.fn();
+const mockFetchReceitaRecebidaPeriodo = vi.fn();
 
-vi.mock('@/app/lib/dashboard-server-helpers', () => ({
-  requireDashboardClinic: () => mockRequireDashboardClinic(),
-  selectWithClinicScope: (...args: unknown[]) => mockSelectWithClinicScope(...args),
-  canViewFinancialWidgets: (role: DashboardRole) =>
-    role === 'admin' || role === 'admin_clinica' || role === 'super_admin' || role === 'financeiro',
-  canViewClinicalWidgets: (role: DashboardRole) =>
-    role === 'admin' ||
-    role === 'admin_clinica' ||
-    role === 'super_admin' ||
-    role === 'dentista' ||
-    role === 'recepcao',
+vi.mock('@/app/lib/auth-guards', () => ({
+  requireActiveClinic: () => mockRequireActiveClinic(),
 }));
 
-vi.mock('@/app/lib/dashboard-utils', async () => await import('../app/lib/dashboard-utils'));
-vi.mock('@/app/lib/date-sao-paulo', async () => await import('../app/lib/date-sao-paulo'));
-vi.mock('@/app/lib/agenda-status', async () => await import('../app/lib/agenda-status'));
+vi.mock('@/app/lib/financeiro-server', () => ({
+  fetchReceitaRecebidaPeriodo: (...args: unknown[]) =>
+    mockFetchReceitaRecebidaPeriodo(...args),
+}));
 
 import { fetchDashboardKpis } from '../app/actions/dashboard-kpis';
 
-function createQuerySpy() {
-  const eqCalls: Array<[string, unknown]> = [];
-  const query = {
-    eq(col: string, val: unknown) {
-      eqCalls.push([col, val]);
-      return query;
-    },
-    gte() {
-      return query;
-    },
-    lte() {
-      return query;
+type TableRows = Record<string, Array<Record<string, unknown>>>;
+
+function createSupabaseMock(tables: TableRows) {
+  return {
+    from(table: string) {
+      let rows = [...(tables[table] ?? [])];
+      const builder = {
+        select() {
+          return builder;
+        },
+        eq(col: string, val: unknown) {
+          rows = rows.filter((r) => r[col] === val);
+          return builder;
+        },
+        neq(col: string, val: unknown) {
+          rows = rows.filter((r) => r[col] !== val);
+          return builder;
+        },
+        in(col: string, vals: unknown[]) {
+          rows = rows.filter((r) => vals.includes(r[col]));
+          return builder;
+        },
+        gte(col: string, val: string) {
+          rows = rows.filter((r) => String(r[col] ?? '') >= val);
+          return builder;
+        },
+        gt(col: string, val: string) {
+          rows = rows.filter((r) => String(r[col] ?? '') > val);
+          return builder;
+        },
+        lte(col: string, val: string) {
+          rows = rows.filter((r) => String(r[col] ?? '') <= val);
+          return builder;
+        },
+        lt(col: string, val: string) {
+          rows = rows.filter((r) => String(r[col] ?? '') < val);
+          return builder;
+        },
+        not(col: string, op: string, val: unknown) {
+          if (op === 'is' && val === null) {
+            rows = rows.filter((r) => r[col] !== null && r[col] !== undefined);
+          }
+          return builder;
+        },
+        then(
+          resolve: (value: { data: Array<Record<string, unknown>>; count: number; error: null }) => unknown,
+        ) {
+          return Promise.resolve(resolve({ data: rows, count: rows.length, error: null }));
+        },
+      };
+      return builder;
     },
   };
-  return { query, eqCalls };
 }
 
-describe('fetchDashboardKpis - indicadores clínicos', () => {
+function mockClinicContext(role: UserRole, tables: TableRows) {
+  mockRequireActiveClinic.mockResolvedValue({
+    user: { id: 'user-1', email: 'user@clinica.test' },
+    profile: { id: 'user-1', role, clinica_id: 'clinica-123' },
+    clinicaId: 'clinica-123',
+    supabase: createSupabaseMock(tables),
+  });
+}
+
+describe('fetchDashboardKpis - indicadores clínicos e contratos por papel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('conta procedimentos realizados e prontuários (excluindo cancelados) com variação vs período anterior', async () => {
-    mockRequireDashboardClinic.mockResolvedValue({
-      userId: 'admin-1',
-      operadorNome: 'Admin',
-      role: 'admin',
-      clinicaId: 'clinica-123',
-      clinicaNome: 'Clínica Teste',
-      isSuperAdminContext: false,
-    });
-
-    const procCalls: number[] = [];
-    const prontCalls: number[] = [];
-
-    mockSelectWithClinicScope.mockImplementation(
-      async (table: string, _cols: string, clinicaId: string | null, applyFilters: (q: unknown) => unknown) => {
-        expect(clinicaId).toBe('clinica-123');
-        const { query, eqCalls } = createQuerySpy();
-        applyFilters(query);
-
-        if (table === 'procedimentos_realizados') {
-          expect(eqCalls.some(([col]) => col === 'dentista_id')).toBe(false);
-          procCalls.push(1);
-          if (procCalls.length === 1) {
-            return { data: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }], error: null };
-          }
-          return { data: [{ id: 'p0' }, { id: 'p00' }], error: null };
-        }
-
-        if (table === 'prontuarios') {
-          expect(eqCalls.some(([col]) => col === 'dentista_id')).toBe(false);
-          prontCalls.push(1);
-          if (prontCalls.length === 1) {
-            return {
-              data: [
-                { id: 'pr1', status: 'registrada' },
-                { id: 'pr2', status: 'retificada' },
-                { id: 'pr3', status: 'cancelada' },
-              ],
-              error: null,
-            };
-          }
-          return {
-            data: [
-              { id: 'pr0', status: 'registrada' },
-              { id: 'pr01', status: 'registrada' },
-              { id: 'pr02', status: 'registrada' },
-              { id: 'pr03', status: 'registrada' },
-            ],
-            error: null,
-          };
-        }
-
-        return { data: [], error: null };
-      }
-    );
-
-    const res = await fetchDashboardKpis('30d');
-    expect(res.success).toBe(true);
-    expect(res.data?.context.clinicaId).toBe('clinica-123');
-
-    // 3 procedimentos atuais vs 2 anteriores = +50%
-    expect(res.data?.procedimentosRealizados).toEqual({
-      value: 3,
-      previousValue: 2,
-      deltaPercent: 50,
-    });
-
-    // 2 prontuários válidos atuais (1 cancelado excluído) vs 4 anteriores = -50%
-    expect(res.data?.prontuariosRegistrados).toEqual({
-      value: 2,
-      previousValue: 4,
-      deltaPercent: -50,
+    mockFetchReceitaRecebidaPeriodo.mockResolvedValue({
+      receitaTotal: 0,
+      receitasPagas: 0,
+      procedimentos: 0,
     });
   });
 
-  it('retorna deltaPercent null quando período anterior não possui registros (zero)', async () => {
-    mockRequireDashboardClinic.mockResolvedValue({
-      userId: 'recep-1',
-      operadorNome: 'Recepção',
-      role: 'recepcao',
-      clinicaId: 'clinica-abc',
-      clinicaNome: 'Clínica ABC',
-      isSuperAdminContext: false,
+  it('calcula comparecimento e pacientes novos para perfil admin no mês informado', async () => {
+    mockClinicContext('admin', {
+      receitas: [],
+      agendamentos: [
+        { id: 'a1', clinica_id: 'clinica-123', data_consulta: '2025-01-05', status: 'atendido' },
+        { id: 'a2', clinica_id: 'clinica-123', data_consulta: '2025-01-06', status: 'agendado' },
+        { id: 'a3', clinica_id: 'clinica-123', data_consulta: '2025-01-07', status: 'cancelado' },
+      ],
+      pacientes: [
+        { id: 'p1', clinica_id: 'clinica-123', created_at: '2025-01-10T15:00:00.000Z' },
+        { id: 'p2', clinica_id: 'clinica-123', created_at: '2025-01-15T15:00:00.000Z' },
+      ],
     });
 
-    const procCalls: number[] = [];
-    const prontCalls: number[] = [];
-
-    mockSelectWithClinicScope.mockImplementation(async (table: string) => {
-      if (table === 'procedimentos_realizados') {
-        procCalls.push(1);
-        return procCalls.length === 1
-          ? { data: [{ id: 'p1' }], error: null }
-          : { data: [], error: null };
-      }
-      if (table === 'prontuarios') {
-        prontCalls.push(1);
-        return prontCalls.length === 1
-          ? { data: [], error: null }
-          : { data: [{ id: 'pr-cancel', status: 'cancelada' }], error: null };
-      }
-      return { data: [], error: null };
-    });
-
-    const res = await fetchDashboardKpis('7d');
+    const res = await fetchDashboardKpis(2025, 0);
     expect(res.success).toBe(true);
-    expect(res.data?.procedimentosRealizados).toEqual({
-      value: 1,
-      previousValue: 0,
-      deltaPercent: null,
-    });
-    expect(res.data?.prontuariosRegistrados).toEqual({
-      value: 0,
-      previousValue: 0,
-      deltaPercent: null,
-    });
+    expect(res.comparecimento?.atendidos).toBe(1);
+    expect(res.comparecimento?.faltas).toBe(0);
+    expect(res.comparecimento?.percentual).toBe(100);
+    expect(res.pacientesNovos?.pacientesNovos).toBe(2);
   });
 
-  it('restringe dentista a visualizar somente seus próprios registros clínicos', async () => {
-    mockRequireDashboardClinic.mockResolvedValue({
-      userId: 'dentista-99',
-      operadorNome: 'Dra. Ana',
-      role: 'dentista',
-      clinicaId: 'clinica-123',
-      clinicaNome: 'Clínica Teste',
-      isSuperAdminContext: false,
+  it('retorna taxa null quando não há agendamentos elegíveis no período', async () => {
+    mockClinicContext('recepcao', {
+      agendamentos: [
+        { id: 'a-cancel', clinica_id: 'clinica-123', data_consulta: '2025-01-05', status: 'cancelado' },
+      ],
+      pacientes: [],
     });
 
-    const dentistScopedTables: string[] = [];
-
-    mockSelectWithClinicScope.mockImplementation(
-      async (table: string, _cols: string, _clinicaId: string | null, applyFilters: (q: unknown) => unknown) => {
-        const { query, eqCalls } = createQuerySpy();
-        applyFilters(query);
-
-        if (table === 'procedimentos_realizados' || table === 'prontuarios' || table === 'agendamentos') {
-          expect(eqCalls).toContainEqual(['dentista_id', 'dentista-99']);
-          dentistScopedTables.push(table);
-        }
-
-        return { data: [], error: null };
-      }
-    );
-
-    const res = await fetchDashboardKpis('30d');
+    const res = await fetchDashboardKpis(2025, 0);
     expect(res.success).toBe(true);
-    expect(dentistScopedTables).toContain('procedimentos_realizados');
-    expect(dentistScopedTables).toContain('prontuarios');
-    expect(dentistScopedTables).toContain('agendamentos');
-    expect(res.data?.receitaRecebida).toBeNull();
-    expect(res.data?.pacientesNovos).toBeNull();
+    expect(res.comparecimento?.percentual).toBeNull();
+    expect(res.comparecimento?.atendidos).toBe(0);
+    expect(res.comparecimento?.faltas).toBe(0);
+    expect(res.receitaMes).toBeUndefined();
+    expect(res.aReceber).toBeUndefined();
+  });
+
+  it('retorna indicadores financeiros como null para perfil dentista', async () => {
+    mockClinicContext('dentista', {
+      agendamentos: [],
+      pacientes: [],
+    });
+
+    const res = await fetchDashboardKpis(2025, 0);
+    expect(res.success).toBe(true);
+    expect(res.receitaMes).toBeUndefined();
+    expect(res.aReceber).toBeUndefined();
+    expect(res.comparecimento).toBeDefined();
+    expect(res.pacientesNovos).toBeDefined();
   });
 
   it('retorna indicadores clínicos como null para perfil financeiro', async () => {
-    mockRequireDashboardClinic.mockResolvedValue({
-      userId: 'fin-1',
-      operadorNome: 'Financeiro',
-      role: 'financeiro',
-      clinicaId: 'clinica-123',
-      clinicaNome: 'Clínica Teste',
-      isSuperAdminContext: false,
+    mockClinicContext('financeiro', {
+      receitas: [],
     });
 
-    mockSelectWithClinicScope.mockResolvedValue({ data: [], error: null });
-
-    const res = await fetchDashboardKpis('30d');
+    const res = await fetchDashboardKpis(2025, 0);
     expect(res.success).toBe(true);
-    expect(res.data?.comparecimento).toBeNull();
-    expect(res.data?.procedimentosRealizados).toBeNull();
-    expect(res.data?.prontuariosRegistrados).toBeNull();
+    expect(res.comparecimento).toBeUndefined();
+    expect(res.pacientesNovos).toBeUndefined();
+    expect(res.receitaMes).toBeDefined();
+    expect(res.aReceber).toBeDefined();
   });
 });

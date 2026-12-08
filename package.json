@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:integration": "node tests/integration/run_integration.mjs",
+    "test:e2e": "playwright test",
+    "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "@fullcalendar/daygrid": "^6.1.20",
@@ -30,12 +34,14 @@
     "react-hook-form": "^7.85.0",
     "recharts": "^3.10.1",
     "resend": "^6.41.0",
+    "server-only": "^0.0.1",
     "sonner": "^2.0.7",
     "stripe": "^23.2.0",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -44,6 +50,6 @@
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.11"
   }
 }

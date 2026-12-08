@@ -40,8 +40,8 @@ import {
   getGlobalClinicsList,
   getGlobalUsersList,
   getRecentAdminActivityAction,
-  type RecentAdminActivityItem,
 } from '@/app/actions/admin-global'
+import type { RecentAdminActivityItem } from '@/app/lib/admin-global-types'
 import type { GlobalMetrics, GlobalClinicaItem } from '@/app/lib/admin-types'
 
 function formatCurrency(val?: number | null) {
@@ -73,6 +73,7 @@ export default function SuperAdminGlobalPanel() {
   const [clinicasCount, setClinicasCount] = useState<number | undefined>(undefined)
   const [usuariosCount, setUsuariosCount] = useState<number | undefined>(undefined)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [now] = useState(() => Date.now())
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -483,7 +484,6 @@ export default function SuperAdminGlobalPanel() {
                 </div>
 
                 {(() => {
-                  const now = Date.now()
                   const trialClinics = clinicas
                     .filter((c) => c.status_assinatura === 'trial' && c.ativo && c.trial_ends_at)
                     .sort(

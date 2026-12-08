@@ -748,13 +748,7 @@ export async function getActiveClinicContextAction(): Promise<{
   }
 }
 
-export interface RecentAdminActivityItem {
-  id: string
-  action: string
-  entity: string | null
-  created_at: string | null
-  clinica_id: string | null
-}
+import type { RecentAdminActivityItem } from '@/app/lib/admin-global-types'
 
 /**
  * Busca os registros mais recentes de atividade administrativa em system_logs.

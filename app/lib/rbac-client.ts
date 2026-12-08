@@ -53,7 +53,6 @@ export const ROUTE_PERMISSIONS: Record<UserRole, string[]> = {
     '/configuracoes',
     '/estoque',
     '/comissoes',
-    '/performance',
     '/regua-cobranca',
     '/planos-tratamento',
   ],
