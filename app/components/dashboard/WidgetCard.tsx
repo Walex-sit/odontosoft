@@ -31,7 +31,7 @@ export function WidgetCard({
   return (
     <section
       aria-label={title}
-      className={`dashboard-card ${interactive ? 'dashboard-card-interactive' : ''} min-w-0 p-5 flex flex-col ${className}`}
+      className={`bento-card ${interactive ? 'bento-card-interactive' : ''} rounded-3xl shadow-bento min-w-0 p-6 flex flex-col ${className}`}
     >
       <header className="flex items-start justify-between gap-3 mb-4 min-w-0">
         <div className="min-w-0">

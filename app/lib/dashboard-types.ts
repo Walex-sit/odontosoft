@@ -2,43 +2,59 @@ import type { AgendaStatusKey } from './agenda-status';
 import type { DashboardPeriodKey } from './date-sao-paulo';
 
 export type DashboardRole =
-  | 'super_admin'
-  | 'admin_clinica'
   | 'admin'
+  | 'admin_clinica'
+  | 'super_admin'
+  | 'financeiro'
   | 'dentista'
-  | 'recepcao'
-  | 'financeiro';
+  | 'recepcao';
 
 export interface ActiveClinicContext {
-  clinicaId: string | null;
-  clinicaNome?: string | null;
   userId: string;
+  operadorNome: string;
   role: DashboardRole;
-  operadorNome: string | null;
-  isSuperAdmin?: boolean;
-  isSuperAdminContext?: boolean;
+  clinicaId: string | null;
+  clinicaNome: string;
+  isSuperAdminContext: boolean;
+}
+
+export interface KpiMetric {
+  value: number | null;
+  previousValue: number | null;
+  deltaPercent: number | null;
 }
 
 export interface DashboardDaySummary {
   totalHoje: number;
   confirmadasHoje: number;
   aguardandoHoje: number;
-  totalAgendados?: number;
-  confirmados?: number;
-  emEspera?: number;
-  atendidos?: number;
-  cancelados?: number;
-  faltas?: number;
-  proximoHorario?: string | null;
-  proximoPaciente?: string | null;
-  periodoLabel?: string;
+}
+
+export interface DashboardKpisResponse {
+  context: ActiveClinicContext;
+  periodKey: DashboardPeriodKey;
+  periodLabel: string;
+  daySummary: DashboardDaySummary;
+  receitaRecebida: KpiMetric | null;
+  aReceber: number | null;
+  comparecimento: KpiMetric | null;
+  pacientesNovos: KpiMetric | null;
+  procedimentosRealizados: KpiMetric | null;
+  prontuariosRegistrados: KpiMetric | null;
+}
+
+export interface ReceitaDespesaMesPoint {
+  key: string;
+  label: string;
+  receitas: number;
+  despesas: number;
 }
 
 export interface DashboardAgendaItem {
   id: string;
-  dataConsulta: string;
-  horaConsulta: string;
-  horaFim?: string | null;
+  dataConsulta: string; // YYYY-MM-DD
+  horaConsulta: string; // HH:MM
+  horaFim: string | null;
   pacienteId: string | null;
   pacienteNome: string;
   dentistaId: string | null;
@@ -62,38 +78,50 @@ export interface NewVsReturningPatients {
 }
 
 export interface DashboardAgendaPayload {
-  period?: DashboardPeriodKey;
-  todayDate?: string;
   startDate: string;
   endDate: string;
-  stripDates?: string[];
   items: DashboardAgendaItem[];
-  totalPeriodCount: number;
-  agendamentosPorData?: Record<string, DashboardAgendaItem[]>;
-  summaryToday?: DashboardDaySummary;
   statusDistribution: StatusDistributionItem[];
+  totalPeriodCount: number;
   patientsBreakdown: NewVsReturningPatients;
+}
+
+export interface DailyRevenuePoint {
+  date: string; // YYYY-MM-DD
+  label: string; // DD/MM
+  receita: number;
+}
+
+export interface DentistProductionItem {
+  dentistaId: string;
+  nome: string;
+  atendimentos: number;
+  producao: number;
+  comissao: number;
+}
+
+export interface DashboardAnalyticsPayload {
+  dailyRevenue: DailyRevenuePoint[];
+  revenueBasisLabel: string;
+  dentistProduction: DentistProductionItem[];
 }
 
 export interface DashboardAlertItem {
   id: string;
-  severity: 'critical' | 'warning' | 'info';
   category:
     | 'estoque'
-    | 'financeiro'
     | 'lgpd'
-    | 'agenda'
-    | 'sistema'
     | 'receitas'
     | 'despesas'
-    | 'proximos_atendimentos'
+    | 'consultas_sem_baixa'
     | 'confirmacao_agenda'
-    | 'consultas_sem_baixa';
+    | 'proximos_atendimentos';
   title: string;
   description: string;
-  href: string;
-  actionLabel?: string;
   count: number;
+  severity: 'info' | 'warning' | 'critical';
+  href: string;
+  actionLabel: string;
 }
 
 export interface ClinicPlanUsage {
@@ -109,7 +137,6 @@ export interface ClinicPlanUsage {
 export interface OnboardingStepItem {
   id: string;
   title: string;
-  description?: string;
   completed: boolean;
   href: string;
 }
@@ -118,49 +145,6 @@ export interface DashboardAttentionPayload {
   alerts: DashboardAlertItem[];
   planUsage: ClinicPlanUsage | null;
   onboardingSteps: OnboardingStepItem[];
-}
-
-export interface DailyRevenuePoint {
-  date: string;
-  label: string;
-  receita: number;
-}
-
-export interface DentistProductionItem {
-  dentistaId: string;
-  nome: string;
-  producao: number;
-  comissao: number;
-  atendimentos: number;
-}
-
-export interface ReceitaDespesaMesPoint {
-  mes: string;
-  label: string;
-  receitas: number;
-  despesas: number;
-}
-
-export interface DashboardAnalyticsPayload {
-  period?: DashboardPeriodKey;
-  revenueBasisLabel?: string;
-  dailyRevenue: DailyRevenuePoint[];
-  dentistProduction: DentistProductionItem[];
-  receitaDespesaMensal?: ReceitaDespesaMesPoint[];
-}
-
-export interface KpiMetricValue {
-  value: number;
-  deltaPercent: number | null;
-}
-
-export interface DashboardKpisResponse {
-  receitaRecebida: KpiMetricValue;
-  aReceber: number | null;
-  comparecimento: KpiMetricValue;
-  pacientesNovos: KpiMetricValue;
-  procedimentosRealizados: KpiMetricValue;
-  prontuariosRegistrados: KpiMetricValue;
 }
 
 export interface AgendamentoDia {

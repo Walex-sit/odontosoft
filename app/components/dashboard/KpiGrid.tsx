@@ -79,7 +79,7 @@ function KpiCardItem({
 }: KpiCardItemProps) {
   return (
     <article
-      className="dashboard-card dashboard-card-interactive min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3"
+      className="bento-card bento-card-interactive rounded-3xl shadow-bento min-w-0 p-5 sm:p-6 flex flex-col justify-between gap-3"
       aria-label={label}
     >
       <div className="flex items-start justify-between gap-2 min-w-0">
@@ -175,7 +175,7 @@ export function KpiGrid({ data, role, isLoading, error, onRetry }: KpiGridProps)
         {[0, 1, 2, 3].map((idx) => (
           <div
             key={idx}
-            className="dashboard-card h-[132px] p-4 sm:p-5 flex flex-col justify-between"
+            className="bento-card rounded-3xl shadow-bento h-[132px] p-5 sm:p-6 flex flex-col justify-between"
             aria-busy="true"
           >
             <div className="h-3.5 w-24 rounded bg-slate-200 dark:bg-slate-800 dashboard-skeleton-pulse" />

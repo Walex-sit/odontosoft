@@ -75,7 +75,7 @@ export function DashboardHeader({
   }
 
   return (
-    <header className="col-span-1 md:col-span-2 xl:col-span-12 dashboard-card p-5 sm:p-6 dashboard-enter">
+    <header className="col-span-1 md:col-span-2 xl:col-span-12 bento-card rounded-3xl shadow-bento p-5 sm:p-6 dashboard-enter">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">

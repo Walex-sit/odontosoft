@@ -11,11 +11,13 @@
   /* ── Backgrounds ─────────────────────────────────────────────────────── */
   --bg-base:        #EFF1F3;
   --bg-surface:     #FAFBFB;
+  --bg-elevated:    #F1F3F5;
   --bg-hover:       rgba(0, 0, 0, 0.04);
 
   /* ── Borders ──────────────────────────────────────────────────────────── */
   --border:         #DDE1E5;
   --border-medium:  #C8CDD3;
+  --border-elevated: #C8CDD3;
 
   /* ── Text (mínimo WCAG AA >= 4.5:1) ──────────────────────────────────── */
   --text-primary:   #1A2127;
@@ -57,19 +59,21 @@
 }
 
 .dark {
-  /* ── Backgrounds ─────────────────────────────────────────────────────── */
-  --bg-base:        #141719;
-  --bg-surface:     #1D2124;
+  /* ── Backgrounds (3 níveis bem definidos de profundidade) ─────────────── */
+  --bg-base:        #0F1318;   /* Nível 1: fundo principal */
+  --bg-surface:     #161C24;   /* Nível 2: cards principais e containers */
+  --bg-elevated:    #1D2530;   /* Nível 3: subcards, inputs, abas inativas */
   --bg-hover:       rgba(255, 255, 255, 0.05);
 
   /* ── Borders (sem sombra: separar com borda 1px) ─────────────────────── */
-  --border:         #2B3035;
-  --border-medium:  #3A4149;
+  --border:         #26303D;   /* Nível 2: borda de cards principais */
+  --border-medium:  #2F3B4B;   /* Nível 3: borda de superfícies internas */
+  --border-elevated: #2F3B4B;
 
   /* ── Text (mínimo WCAG AA >= 4.5:1) ──────────────────────────────────── */
-  --text-primary:   #E4E7EA;
-  --text-secondary: #A0A8AF;
-  --text-muted:     #A0A8AF;   /* Ajustado de #6B7580 (3.84:1) para #A0A8AF (6.73:1 AA) */
+  --text-primary:   #F1F5F9;
+  --text-secondary: #A3B1C2;
+  --text-muted:     #9AA6B2;
 
   /* ── Brand / Accent (petróleo claro no escuro) ────────────────────────── */
   /* #4FB3BF para texto, links e ícones; #3C9AA6 para botões sólidos e barras */
@@ -115,8 +119,10 @@
   /* Tokens mapeados para uso direto via Tailwind */
   --color-bg-base:        var(--bg-base);
   --color-bg-surface:     var(--bg-surface);
+  --color-bg-elevated:    var(--bg-elevated);
   --color-border:         var(--border);
   --color-border-medium:  var(--border-medium);
+  --color-border-elevated: var(--border-elevated);
   --color-text-primary:   var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted:     var(--text-muted);
@@ -161,6 +167,24 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ─── Neutralizar autofill do navegador nos dois temas ─────────────────── */
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([class*="bg-"]),
+.dark select:not([class*="bg-"]),
+.dark textarea:not([class*="bg-"]) {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-elevated);
+  color: var(--text-primary);
+}
+
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark input:-webkit-autofill:active,
+.dark textarea:-webkit-autofill,
+.dark select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-elevated) inset !important;
+  box-shadow: 0 0 0 1000px var(--bg-elevated) inset !important;
+}
+
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,

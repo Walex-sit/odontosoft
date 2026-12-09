@@ -38,25 +38,12 @@ import ReceituarioRapidoModal from './ReceituarioRapidoModal'
 import AtestadoMedicoModal from './AtestadoMedicoModal'
 import { ThemeToggle } from './ThemeToggle'
 import GlobalSearchModal from './GlobalSearchModal'
-import { hasPermission } from '../lib/permissions' 
+import { hasPermission, getToolsVisibility } from '../lib/permissions' 
 import { UserRole } from './RequireAuth'
 import { useClinica } from '../contexts/ClinicaContext'
 
 // ─── Mapa de permissões por perfil ────────────────────────────────────────────
-// Centraliza aqui a lógica de visibilidade de cada seção do menu de ferramentas
-// para manter o JSX limpo e facilitar futuras alterações.
-
-/** Perfis que enxergam o botão "Ferramentas" na Topbar */
-const ROLES_WITH_TOOLS: UserRole[] = ['admin', 'admin_clinica', 'dentista', 'recepcao', 'financeiro']
-
-/** Perfis que enxergam Receituário e Atestado (atos estritamente médicos) */
-const ROLES_MEDICAL_DOCS: UserRole[] = ['admin', 'admin_clinica', 'dentista']
-
-/** Perfis que enxergam Prontuários Eletrónicos */
-const ROLES_PRONTUARIOS: UserRole[] = ['super_admin', 'admin', 'admin_clinica', 'dentista']
-
-/** Perfis que enxergam Módulos Financeiros Avançados (Comissões) */
-const ROLES_FINANCIAL_MODULES: UserRole[] = ['super_admin', 'admin', 'admin_clinica', 'financeiro']
+// A visibilidade do menu Ferramentas é centralizada em app/lib/permissions.ts (getToolsVisibility).
 
 /** Mapeamento de tipos de notificações permitidas por cargo (RBAC) */
 const NOTIFICATION_ROLES_MAP: Record<UserRole, NotificationItem['type'][]> = {
@@ -105,6 +92,7 @@ export default function Topbar() {
   const [isDropdownOpen,   setIsDropdownOpen]   = useState(false)
   const [isUserMenuOpen,   setIsUserMenuOpen]   = useState(false)
   const [isToolsOpen,      setIsToolsOpen]      = useState(false)
+  const [isMoreNavOpen,    setIsMoreNavOpen]    = useState(false)
   const [isTarefasOpen,    setIsTarefasOpen]    = useState(false)
   const [isCalculadoraOpen,  setIsCalculadoraOpen]  = useState(false)
   const [isReceituarioOpen,  setIsReceituarioOpen]  = useState(false)
@@ -114,10 +102,11 @@ export default function Topbar() {
 
   const userMenuRef = useRef<HTMLDivElement>(null)
   const toolsMenuRef = useRef<HTMLDivElement>(null)
+  const moreNavRef = useRef<HTMLDivElement>(null)
 
   // Fechar menus ao clicar/tocar fora
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent | TouchEvent) {
+    function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node
       if (userMenuRef.current && !userMenuRef.current.contains(target)) {
         setIsUserMenuOpen(false)
@@ -125,22 +114,24 @@ export default function Topbar() {
       if (toolsMenuRef.current && !toolsMenuRef.current.contains(target)) {
         setIsToolsOpen(false)
       }
+      if (moreNavRef.current && !moreNavRef.current.contains(target)) {
+        setIsMoreNavOpen(false)
+      }
     }
-    if (isUserMenuOpen || isToolsOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
-      document.addEventListener('touchstart', handleClickOutside)
+    if (isUserMenuOpen || isToolsOpen || isMoreNavOpen) {
+      document.addEventListener('pointerdown', handlePointerDown)
     }
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('touchstart', handleClickOutside)
+      document.removeEventListener('pointerdown', handlePointerDown)
     }
-  }, [isUserMenuOpen, isToolsOpen])
+  }, [isUserMenuOpen, isToolsOpen, isMoreNavOpen])
 
   // Fechar menus na troca de rota
   useEffect(() => {
     setIsToolsOpen(false)
     setIsUserMenuOpen(false)
     setIsDropdownOpen(false)
+    setIsMoreNavOpen(false)
   }, [pathname])
 
   // Fechar menus ao pressionar Escape
@@ -149,6 +140,7 @@ export default function Topbar() {
       if (event.key === 'Escape') {
         setIsUserMenuOpen(false)
         setIsToolsOpen(false)
+        setIsMoreNavOpen(false)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -347,13 +339,15 @@ export default function Topbar() {
   }
 
   // ─── Flags de visibilidade derivadas do role e contexto ──────────────────────
-  const isSuper              = profile?.role === 'super_admin'
-  const canSeeTools          = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_WITH_TOOLS)
-  const canSeeMedicalDocs    = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_MEDICAL_DOCS)
-  const canSeeProntuarios    = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_PRONTUARIOS)
-  const canSeeClinicalGroup  = canSeeProntuarios
-  const canSeeFinancialGroup = (isSuper && isSuperAdminContext) || hasPermission(role, ROLES_FINANCIAL_MODULES)
-  const isAdmin              = (isSuper && isSuperAdminContext) || hasPermission(role, ['admin', 'admin_clinica'])
+  const isSuper = profile?.role === 'super_admin'
+  const {
+    canSeeTools,
+    canSeeMedicalDocs,
+    canSeeProntuarios,
+    canSeeFinancialGroup,
+  } = getToolsVisibility(role, isSuperAdminContext)
+  const canSeeClinicalGroup = canSeeProntuarios
+  const isAdmin = (isSuper && isSuperAdminContext) || hasPermission(role, ['admin', 'admin_clinica'])
 
   const renderedNavLinks = useMemo(() => {
     if (isSuper) {
@@ -395,14 +389,14 @@ export default function Topbar() {
   // ─────────────────────────────────────────────────────────────────────────────
 
   return (
-    <header className="h-16 w-full flex items-center justify-between gap-2 px-3 sm:px-8 z-50 bg-[var(--bg-surface)] border-b border-[var(--border)] shrink-0 transition-colors duration-200">
+    <header className="relative h-16 w-full flex items-center justify-between gap-2 px-3 sm:px-5 xl:px-8 z-50 overflow-visible bg-[var(--bg-surface)] border-b border-[var(--border)] shrink-0 transition-colors duration-200">
       
       {/* ── Lado esquerdo: Logo + Nav ── */}
-      <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+      <div className="flex items-center gap-2 lg:gap-4 xl:gap-6 min-w-0 flex-1">
         <Link 
           href={isSuper && !isSuperAdminContext ? '/admin' : '/overview'} 
           prefetch={true} 
-          className="flex items-center gap-2.5 sm:gap-3 min-h-[44px] min-w-[44px] justify-center sm:justify-start active:scale-95 transition-transform shrink-0"
+          className="flex items-center gap-2 sm:gap-2.5 min-h-[44px] min-w-[44px] justify-center sm:justify-start active:scale-95 transition-transform shrink-0"
           aria-label="Início"
         >
           {clinica?.logo_url ? (
@@ -418,13 +412,13 @@ export default function Topbar() {
           )}
           <div className="hidden sm:flex items-center gap-2 min-w-0">
             <h1 
-              className="text-lg sm:text-xl font-black text-[var(--text-primary)] tracking-tight truncate max-w-[140px] sm:max-w-[220px] md:max-w-[300px]" 
+              className="text-base lg:text-lg xl:text-xl font-black text-[var(--text-primary)] tracking-tight truncate max-w-[110px] lg:max-w-[160px] xl:max-w-[240px]" 
               title={isSuper && !isSuperAdminContext ? 'OdontoSoft Global' : (clinica?.nome_exibido?.trim() || clinica?.nome?.trim() || 'OdontoSoft')}
             >
               {isSuper && !isSuperAdminContext ? 'OdontoSoft' : (clinica?.nome_exibido?.trim() || clinica?.nome?.trim() || 'OdontoSoft')}
             </h1>
             {isSuper && !isSuperAdminContext && (
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 shrink-0">
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 shrink-0 whitespace-nowrap">
                 Painel Global
               </span>
             )}
@@ -432,17 +426,18 @@ export default function Topbar() {
         </Link>
 
         {/* Nav principal — filtrada por role e contexto */}
-        <nav className="hidden md:flex items-center gap-1.5 bg-[var(--bg-base)] p-1 rounded-2xl border border-[var(--border)]">
-          {renderedNavLinks.map(link => {
+        <nav className="hidden md:flex items-center gap-0.5 lg:gap-1 bg-[var(--bg-base)] p-1 md:pr-1.5 rounded-2xl border border-[var(--border)] min-w-0">
+          {renderedNavLinks.map((link, index) => {
             const isBaseMatch = link.path === '/admin'
               ? pathname === '/admin'
               : pathname === link.path || pathname.startsWith(link.path + '/') || pathname.startsWith('/dashboard' + link.path)
+            const hideOnIntermediate = renderedNavLinks.length > 4 && index >= 3
             return (
               <Link 
                 key={link.name} 
                 href={link.path}
                 prefetch={true}
-                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all active:scale-95 ${
+                className={`${hideOnIntermediate ? 'hidden xl:inline-flex' : 'inline-flex'} items-center px-2 lg:px-2.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                   isBaseMatch
                     ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)]' 
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -452,17 +447,63 @@ export default function Topbar() {
               </Link>
             )
           })}
+
+          {renderedNavLinks.length > 4 && (
+            <div className="relative xl:hidden" ref={moreNavRef}>
+              <button
+                type="button"
+                onClick={() => setIsMoreNavOpen(prev => !prev)}
+                aria-expanded={isMoreNavOpen}
+                aria-haspopup="true"
+                className="inline-flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              >
+                <span>Mais</span>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isMoreNavOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {isMoreNavOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full mt-2 w-48 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)] py-1.5 z-50 shadow-md"
+                >
+                  {renderedNavLinks.slice(3).map(link => {
+                    const isBaseMatch = link.path === '/admin'
+                      ? pathname === '/admin'
+                      : pathname === link.path || pathname.startsWith(link.path + '/') || pathname.startsWith('/dashboard' + link.path)
+                    return (
+                      <Link
+                        key={link.name}
+                        href={link.path}
+                        prefetch={true}
+                        onClick={() => setIsMoreNavOpen(false)}
+                        className={`block px-3.5 py-2 text-xs font-bold transition-colors ${
+                          isBaseMatch
+                            ? 'bg-[var(--primary-subtle)] text-[var(--primary)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                        }`}
+                      >
+                        {link.name}
+                      </Link>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
       </div>
 
       {/* ── Lado direito: Ferramentas Rápidas + Suporte + Busca + Ações + Perfil ── */}
-      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <div className="flex items-center gap-1.5 lg:gap-2 xl:gap-2.5 shrink-0">
 
         {/* ── Menu Dropdown: Utilitários Clínicos Rápidos ── */}
         {canSeeTools && (
           <div className="relative" ref={toolsMenuRef}>
             <button
-              onClick={() => setIsToolsOpen(!isToolsOpen)}
+              onClick={() => {
+                setIsToolsOpen((prev) => !prev)
+                setIsUserMenuOpen(false)
+                setIsMoreNavOpen(false)
+              }}
               className={`flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] min-w-[44px] px-2.5 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all border outline-none active:scale-[0.98] ${
                 isToolsOpen
                   ? 'bg-[var(--bg-base)] border-[var(--border-medium)] text-[var(--primary)]'
@@ -489,7 +530,7 @@ export default function Topbar() {
                   onClick={() => setIsToolsOpen(false)}
                 />
                 <div 
-                  className="fixed left-2 right-2 top-[72px] max-h-[calc(100dvh-5.5rem)] sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-84 sm:max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[var(--bg-surface)] rounded-3xl shadow-md border border-[var(--border)] py-2 z-50 animate-in fade-in-50 zoom-in-95 duration-150 origin-top-right divide-y divide-[var(--border)]"
+                  className="fixed left-2 right-2 top-[72px] max-h-[calc(100dvh-5.5rem)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-84 sm:max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[var(--bg-surface)] rounded-3xl shadow-md border border-[var(--border)] py-2 z-[70] animate-in fade-in-50 zoom-in-95 duration-150 origin-top-right divide-y divide-[var(--border)]"
                   role="menu"
                 >
                 {/* ── GRUPO 1: UTILITÁRIOS RÁPIDOS ── */}
@@ -620,9 +661,9 @@ export default function Topbar() {
           title="Buscar no sistema (⌘K ou Ctrl+K)"
           aria-label="Buscar no sistema"
         >
-          <Search className="h-4 w-4 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors" />
-          <span className="hidden sm:inline">Buscar...</span>
-          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-lg bg-[var(--border)] text-xs font-extrabold text-[var(--text-secondary)] border border-[var(--border-medium)] select-none">
+          <Search className="h-4 w-4 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors shrink-0" />
+          <span className="hidden xl:inline">Buscar...</span>
+          <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded-lg bg-[var(--border)] text-xs font-extrabold text-[var(--text-secondary)] border border-[var(--border-medium)] select-none">
             ⌘K
           </kbd>
         </button>
@@ -700,7 +741,7 @@ export default function Topbar() {
 
             {/* Informações do utilizador: Nome Completo + Cargo humanizado */}
             <div className="hidden sm:flex flex-col text-left leading-tight pr-0.5">
-              <span className="text-xs font-bold text-[var(--text-primary)] truncate max-w-[130px] md:max-w-[170px]" title={profile?.nome?.trim() || 'Meu Perfil'}>
+              <span className="text-xs font-bold text-[var(--text-primary)] truncate max-w-[100px] xl:max-w-[160px]" title={profile?.nome?.trim() || 'Meu Perfil'}>
                 {profile?.nome?.trim() || 'Meu Perfil'}
               </span>
               <span className="text-xs font-semibold text-[var(--text-muted)]">

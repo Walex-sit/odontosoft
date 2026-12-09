@@ -73,7 +73,10 @@ function MetricCard({
 
 export default function ConfiguracoesPage() {
   const { profile, session, isSuperAdmin, isLifetime } = useAuth()
-  const { clinica: ctxClinica, refreshClinica } = useClinica()
+  const { clinica: ctxClinica, isSuperAdminContext, refreshClinica } = useClinica()
+  const effectiveClinicaId = isSuperAdmin
+    ? (isSuperAdminContext ? ctxClinica?.id ?? null : null)
+    : (profile?.clinica_id ?? null)
   const [activeTab, setActiveTab] = useState<'perfil' | 'usuarios' | 'assinatura' | 'comissoes' | 'seguranca'>('perfil')
   const [salvando, setSalvando] = useState(false)
 
@@ -133,7 +136,7 @@ export default function ConfiguracoesPage() {
   // ─── Loaders ──────────────────────────────────────────────────────────────
 
   const loadClinicaSettings = async () => {
-    const targetClinicaId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    const targetClinicaId = effectiveClinicaId
     if (!targetClinicaId) {
       setClinicaId(null)
       setIsLoadingPerfil(false)
@@ -166,7 +169,7 @@ export default function ConfiguracoesPage() {
   }
 
   const loadBillingData = async () => {
-    const targetClinicaId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    const targetClinicaId = effectiveClinicaId
 
     // Regra 4: Não executa consultas de assinatura se usuário não possuir clínica vinculada
     // ou se Super Admin não tiver clínica selecionada no contexto
@@ -236,19 +239,19 @@ export default function ConfiguracoesPage() {
 
   // Carrega configurações da clínica ao montar ou quando a clínica do contexto for resolvida
   useEffect(() => {
-    const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    const targetId = effectiveClinicaId
     if (targetId) {
       loadClinicaSettings()
     } else {
       setIsLoadingPerfil(false)
     }
-  }, [profile?.clinica_id, isSuperAdmin, ctxClinica?.id])
+  }, [effectiveClinicaId])
 
   useEffect(() => {
     if (activeTab === 'usuarios') {
       loadTeamMembers()
     } else if (activeTab === 'assinatura') {
-      const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+      const targetId = effectiveClinicaId
       if (targetId) {
         loadBillingData()
       } else {
@@ -260,7 +263,7 @@ export default function ConfiguracoesPage() {
     } else if (activeTab === 'seguranca') {
       loadSecurityData(filtroAction)
     }
-  }, [activeTab, profile?.clinica_id, isSuperAdmin, ctxClinica?.id])
+  }, [activeTab, effectiveClinicaId])
 
   useEffect(() => {
     if (activeTab === 'seguranca') loadSecurityData(filtroAction)
@@ -279,7 +282,7 @@ export default function ConfiguracoesPage() {
     }
     setIsChangingPlan(novoPlano)
     try {
-      const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+      const targetId = effectiveClinicaId
       const res = await upgradeOrChangePlan(novoPlano, targetId || undefined)
       if (res.success) {
         toast.success(res.message)
@@ -488,7 +491,7 @@ export default function ConfiguracoesPage() {
                 <Loader2 className="h-8 w-8 text-[var(--primary)] animate-spin mb-3" />
                 <p className="text-sm text-[var(--text-muted)] font-semibold">Carregando dados da clínica...</p>
               </div>
-            ) : isSuperAdmin && !ctxClinica?.id ? (
+            ) : isSuperAdmin && !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)] flex items-center justify-center mb-4">
                   <Building2 className="h-6 w-6" />
@@ -506,7 +509,7 @@ export default function ConfiguracoesPage() {
                   <ExternalLink className="h-3.5 w-3.5" /> Ir para Gestão de Clínicas
                 </Link>
               </div>
-            ) : !profile?.clinica_id ? (
+            ) : !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
                   <AlertTriangle className="h-6 w-6" />
@@ -1238,7 +1241,7 @@ export default function ConfiguracoesPage() {
                   </div>
                 </div>
               </>
-            ) : isSuperAdmin && !ctxClinica?.id ? (
+            ) : isSuperAdmin && !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)] flex items-center justify-center mb-4">
                   <Building2 className="h-6 w-6" />
@@ -1256,7 +1259,7 @@ export default function ConfiguracoesPage() {
                   <ExternalLink className="h-3.5 w-3.5" /> Ir para Gestão de Clínicas
                 </Link>
               </div>
-            ) : !profile?.clinica_id ? (
+            ) : !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
                   <AlertTriangle className="h-6 w-6" />
