@@ -26,7 +26,6 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ── 1. RPC: stripe_apply_subscription_update (Proteção Anti-Substituição Estrita) ──
 CREATE OR REPLACE FUNCTION public.stripe_apply_subscription_update(
   p_subscription_id      TEXT,
@@ -280,11 +279,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 2. RPC: stripe_apply_invoice_payment_succeeded (Proteção Anti-Substituição) ──
 CREATE OR REPLACE FUNCTION public.stripe_apply_invoice_payment_succeeded(
   p_subscription_id      TEXT,
@@ -515,11 +511,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 3. RPC: provisionar_novo_tenant (Proteção Anti-Substituição e Idempotência) ──
 CREATE OR REPLACE FUNCTION public.provisionar_novo_tenant(
     p_user_id                UUID,
@@ -732,11 +725,8 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Provisiona novo tenant B2B com concorrência serializada via FOR UPDATE, idempotência temporal segura, bloqueio estrito de substituição indevida e vinculação atômica.';
-
 COMMIT;

@@ -71,10 +71,8 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
-
 REVOKE ALL ON FUNCTION public.protect_user_profiles_privileges() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.protect_user_profiles_privileges() TO service_role;
-
 -- 2. Storage Policy: inclusão explícita de 'admin' e 'admin_clinica'
 DO $$
 BEGIN
@@ -102,7 +100,6 @@ BEGIN
         );
     END IF;
 END $$;
-
 -- 3. Políticas de inserção por papel nas tabelas de domínio (ALTER POLICY, preservando tenant_guard_*)
 
 -- Prontuários: admin, admin_clinica, dentista, super_admin
@@ -111,53 +108,45 @@ WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'dentista', 'super_admin')
 );
-
 -- Receitas: admin, admin_clinica, dentista, super_admin
 ALTER POLICY "Tenant Insert receitas" ON public.receitas
 WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'dentista', 'super_admin')
 );
-
 -- Atestados: admin, admin_clinica, dentista, super_admin
 ALTER POLICY "Tenant Insert atestados" ON public.atestados
 WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'dentista', 'super_admin')
 );
-
 -- Despesas: admin, admin_clinica, financeiro, super_admin
 ALTER POLICY "Tenant Insert despesas" ON public.despesas
 WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'financeiro', 'super_admin')
 );
-
 -- Notas Fiscais: admin, admin_clinica, financeiro, super_admin
 ALTER POLICY "Tenant Insert notas_fiscais" ON public.notas_fiscais
 WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'financeiro', 'super_admin')
 );
-
 -- Comissões: admin, admin_clinica, financeiro, super_admin
 ALTER POLICY "Tenant Insert comissoes" ON public.comissoes
 WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'financeiro', 'super_admin')
 );
-
 -- Pacientes: admin, admin_clinica, dentista, recepcao, super_admin
 ALTER POLICY "Tenant Insert pacientes" ON public.pacientes
 WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'dentista', 'recepcao', 'super_admin')
 );
-
 -- Agendamentos: admin, admin_clinica, dentista, recepcao, super_admin
 ALTER POLICY "Tenant Insert agendamentos" ON public.agendamentos
 WITH CHECK (
     (clinica_id = public.get_my_clinica_id() OR clinica_id IS NULL)
     AND public.get_my_role() IN ('admin', 'admin_clinica', 'dentista', 'recepcao', 'super_admin')
 );
-

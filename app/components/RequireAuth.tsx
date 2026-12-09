@@ -202,7 +202,10 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
             Por favor, entre em contato com o administrador da sua clínica para habilitar seu acesso.
           </p>
           <button
-            onClick={() => supabase.auth.signOut()}
+            onClick={async () => {
+              const { performUnifiedLogout } = await import('@/app/lib/logout')
+              await performUnifiedLogout(supabase)
+            }}
             className="w-full py-2 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] rounded font-medium transition-colors"
           >
             Sair e tentar novamente

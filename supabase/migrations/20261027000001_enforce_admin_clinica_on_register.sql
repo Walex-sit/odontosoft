@@ -1,4 +1,4 @@
-﻿-- ==============================================================================
+-- ==============================================================================
 -- Migration: 20261027000001_enforce_admin_clinica_on_register.sql
 -- Description:
 --  Substitui o UPDATE por um UPSERT (INSERT ... ON CONFLICT DO UPDATE) dentro
@@ -59,10 +59,8 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) IS
     'Provisiona nova clinica exclusiva (UUID unico). Usa UPSERT em user_profiles para garantir role=admin_clinica independentemente do estado anterior do perfil.';
-
 -- 2. Seed de permissoes padrao para admin_clinica na tabela roles
 INSERT INTO public.roles (role_name, permissions)
 VALUES (

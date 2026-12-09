@@ -13,7 +13,35 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { createServerClient } from '@/app/lib/supabase/server';
+import { createServerClient, requireRole } from '@/app/lib/supabase/server';
+import { resolveAuthorizedClinicId } from '../lib/auth-guards';
+
+const CLINICAL_PERFORMANCE_ROLES = ['super_admin', 'admin_clinica', 'admin', 'dentista'];
+
+async function fetchProcedimentosClinicosFiltrados(
+  supabase: Awaited<ReturnType<typeof createServerClient>>,
+  clinicaId: string,
+  dentistaId: string,
+  dateLimit: Date
+) {
+  const { data, error } = await supabase.rpc('get_procedimentos_realizados_clinicos', {
+    p_clinica_id: clinicaId,
+  });
+
+  if (error) throw error;
+
+  const limitMs = dateLimit.getTime();
+  return (data || [])
+    .filter(
+      (r) =>
+        r.dentista_id === dentistaId &&
+        new Date(r.data_realizacao).getTime() >= limitMs
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.data_realizacao).getTime() - new Date(a.data_realizacao).getTime()
+    );
+}
 
 // ---------------------------------------------------------------------------
 // Lista dentistas com totais de atendimentos e comissões (últimos N dias)
@@ -108,32 +136,31 @@ export async function fetchDentistPerformance(dentistaId: string, periodDays: nu
   error?: string;
 }> {
   try {
-    const supabase = await createServerClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return { success: false, data: { totalComissoes: 0, procedimentos: [] }, error: 'Não autorizado.' };
+    const { user, profile, supabase } = await requireRole(CLINICAL_PERFORMANCE_ROLES);
+    const { clinicaId, error: authClinicError } = await resolveAuthorizedClinicId(
+      supabase,
+      user,
+      profile
+    );
+    if (authClinicError || !clinicaId) {
+      return {
+        success: false,
+        data: { totalComissoes: 0, procedimentos: [] },
+        error: authClinicError || 'Contexto de clínica inválido ou não selecionado.',
+      };
     }
-    
+
     // Calcula a data de corte
     const dateLimit = new Date();
     dateLimit.setDate(dateLimit.getDate() - periodDays);
-    const dateLimitIso = dateLimit.toISOString();
 
-    const [procsRes, procedimentosDefRes] = await Promise.all([
-      supabase
-        .from('procedimentos_realizados')
-        .select('id, data_realizacao, valor_cobrado, comissao_gerada, procedimento_id, paciente_id, dentista_id')
-        .eq('dentista_id', dentistaId)
-        .gte('data_realizacao', dateLimitIso)
-        .order('data_realizacao', { ascending: false }),
+    const [procedimentosList, procedimentosDefRes] = await Promise.all([
+      fetchProcedimentosClinicosFiltrados(supabase, clinicaId, dentistaId, dateLimit),
       supabase
         .from('procedimentos')
         .select('id, nome'),
     ]);
 
-    if (procsRes.error) throw procsRes.error;
-
-    const procedimentosList = procsRes.data || [];
     const procedimentosDefMap = new Map((procedimentosDefRes.data || []).map((p) => [p.id, p.nome]));
     
     // Soma total das comissões geradas
@@ -190,32 +217,33 @@ export async function fetchExtratoComissoes(
 ): Promise<{ success: boolean; data: ExtratoComissoes; error?: string }> {
   const empty: ExtratoComissoes = { totalFaturado: 0, totalComissoes: 0, procedimentos: [] };
   try {
-    const supabase = await createServerClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return { success: false, data: empty, error: 'Não autorizado.' };
+    const { user, profile, supabase } = await requireRole(CLINICAL_PERFORMANCE_ROLES);
+    const { clinicaId, error: authClinicError } = await resolveAuthorizedClinicId(
+      supabase,
+      user,
+      profile
+    );
+    if (authClinicError || !clinicaId) {
+      return {
+        success: false,
+        data: empty,
+        error: authClinicError || 'Contexto de clínica inválido ou não selecionado.',
+      };
     }
 
     const dateLimit = new Date();
     dateLimit.setDate(dateLimit.getDate() - periodDays);
 
-    const [realizadosRes, procedimentosRes, pacientesRes] = await Promise.all([
-      supabase
-        .from('procedimentos_realizados')
-        .select('id, data_realizacao, valor_cobrado, comissao_gerada, procedimento_id, paciente_id')
-        .eq('dentista_id', dentistaId)
-        .gte('data_realizacao', dateLimit.toISOString())
-        .order('data_realizacao', { ascending: false }),
+    const [realizadosData, procedimentosRes, pacientesRes] = await Promise.all([
+      fetchProcedimentosClinicosFiltrados(supabase, clinicaId, dentistaId, dateLimit),
       supabase.from('procedimentos').select('id, nome'),
-      supabase.from('pacientes').select('id, nome'),
+      supabase.rpc('get_pacientes_resumo_financeiro', { p_clinica_id: clinicaId }),
     ]);
-
-    if (realizadosRes.error) throw realizadosRes.error;
 
     const procMap = new Map((procedimentosRes.data || []).map((p) => [p.id, p.nome]));
     const pacMap = new Map((pacientesRes.data || []).map((p) => [p.id, p.nome]));
 
-    const lista: ExtratoItem[] = (realizadosRes.data || []).map((r) => ({
+    const lista: ExtratoItem[] = realizadosData.map((r) => ({
       id: r.id,
       data_realizacao: r.data_realizacao,
       procedimento_nome: (r.procedimento_id && procMap.get(r.procedimento_id)) ?? 'Procedimento',

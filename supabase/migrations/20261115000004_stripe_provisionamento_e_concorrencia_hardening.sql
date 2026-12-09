@@ -25,7 +25,6 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ── 1. RPC: stripe_complete_event (Hardened com Tratamento Seguro de Token) ───
 CREATE OR REPLACE FUNCTION public.stripe_complete_event(
   p_event_id    TEXT,
@@ -64,11 +63,8 @@ BEGIN
   RETURN v_rows > 0;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_complete_event(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_complete_event(TEXT, TEXT) TO service_role;
-
-
 -- ── 2. RPC: stripe_apply_checkout_completed (Validação Temporal e Substituição) ──
 CREATE OR REPLACE FUNCTION public.stripe_apply_checkout_completed(
   p_clinica_id           UUID,
@@ -223,14 +219,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 3. RPC: provisionar_novo_tenant (Concorrência, Idempotência e Validação) ──
 DROP FUNCTION IF EXISTS public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT);
-
 CREATE OR REPLACE FUNCTION public.provisionar_novo_tenant(
     p_user_id                UUID,
     p_nome_clinica           TEXT,
@@ -437,12 +429,8 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Provisiona novo tenant B2B com concorrência serializada via FOR UPDATE, idempotência temporal segura e vinculação atômica.';
-
 COMMIT;
-

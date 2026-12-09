@@ -76,25 +76,20 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
 COMMENT ON FUNCTION public.protect_clinica_billing_fields() IS
     'Trigger de segurança: impede que usuários autenticados (admin, admin_clinica) '
     'alterem diretamente campos críticos de billing (status_assinatura, trial_ends_at, ativo) '
     'via API REST. Apenas service_role (Stripe webhooks, RPCs autorizadas) pode modificá-los. '
     'Corrige vulnerabilidade R-006 identificada na Auditoria Adversarial Etapa 3.';
-
 -- ── REGISTRO DO TRIGGER ───────────────────────────────────────────────────────
 DROP TRIGGER IF EXISTS tr_protect_clinica_billing_fields ON public.clinicas;
 CREATE TRIGGER tr_protect_clinica_billing_fields
     BEFORE UPDATE ON public.clinicas
     FOR EACH ROW
     EXECUTE FUNCTION public.protect_clinica_billing_fields();
-
 COMMENT ON TRIGGER tr_protect_clinica_billing_fields ON public.clinicas IS
     'Proteção de campos críticos de billing. Disparado em cada UPDATE na tabela clinicas. '
     'Bloqueia alterações de status_assinatura, trial_ends_at e ativo por usuários autenticados comuns.';
-
-
 -- ── TESTES NEGATIVOS EMBUTIDOS (executados em ambiente de desenvolvimento) ────
 -- Os comentários abaixo documentam os cenários de teste que DEVEM ser validados
 -- manualmente ou via suite de testes antes da aplicação em produção.
@@ -128,4 +123,4 @@ COMMENT ON TRIGGER tr_protect_clinica_billing_fields ON public.clinicas IS
 --   PATCH /rest/v1/clinicas?id=eq.<clinica-id>
 --   Body: { "nome": "Nova Clínica", "telefone": "11999999999" }
 --   Resultado esperado: HTTP 200 (campos não protegidos)
--- ==============================================================================
+-- ==============================================================================;

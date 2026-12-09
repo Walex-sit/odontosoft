@@ -68,15 +68,11 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 -- Revogação estrita de execução: fecha brecha de criação gratuita de tenants
 REVOKE ALL ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) IS
     'Provisiona novo tenant B2B após pagamento no Stripe. Execução restrita estritamente a service_role (AUD-02).';
-
-
 -- ── 2. CORREÇÃO DE SEARCH_PATH EM PROTECT_USER_PROFILES_PRIVILEGES (AUD-05) ──
 
 CREATE OR REPLACE FUNCTION public.protect_user_profiles_privileges()
@@ -131,10 +127,8 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
 COMMENT ON FUNCTION public.protect_user_profiles_privileges() IS
     'Protege campos sensíveis de autorização e tenant em user_profiles com search_path seguro (AUD-05).';
-
 -- Garantir trigger ativo
 DROP TRIGGER IF EXISTS tr_protect_user_profiles_privileges ON public.user_profiles;
 CREATE TRIGGER tr_protect_user_profiles_privileges

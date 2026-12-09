@@ -18,15 +18,12 @@
 
 -- 1. Revogar permissão de INSERT da role authenticated na tabela system_logs
 REVOKE INSERT ON public.system_logs FROM authenticated;
-
 -- 2. Remover política antiga de insert (se existir) para garantir consistência
 DROP POLICY IF EXISTS "system_logs_insert" ON public.system_logs;
-
 -- 3. Garantir que a política de SELECT existe e está correta:
 --    Apenas admins podem ler logs da sua própria clínica.
 --    Remove versão antiga (se houver) antes de recriar para idempotência.
 DROP POLICY IF EXISTS "system_logs_select" ON public.system_logs;
-
 CREATE POLICY "system_logs_select"
   ON public.system_logs
   FOR SELECT

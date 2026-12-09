@@ -31,6 +31,7 @@ import {
   getGlobalClinicsList,
   updateClinicStatusAdmin,
 } from '@/app/actions/admin-global'
+import { matchesClinicStatusFilter } from '@/app/lib/admin-classification'
 import type { GlobalClinicaItem } from '@/app/lib/admin-types'
 
 function formatDate(dateStr?: string | null) {
@@ -103,8 +104,7 @@ export default function SuperAdminClinicasPage() {
         (c.cnpj && c.cnpj.includes(busca)) ||
         (c.email && c.email.toLowerCase().includes(busca.toLowerCase()))
 
-      const matchStatus =
-        filtroStatus === 'todos' || c.status_assinatura === filtroStatus
+      const matchStatus = matchesClinicStatusFilter(c, filtroStatus)
 
       const matchPlano =
         filtroPlano === 'todos' || c.plano === filtroPlano

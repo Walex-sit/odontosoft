@@ -28,14 +28,11 @@ CREATE TABLE IF NOT EXISTS public.odontograma_registros (
     CONSTRAINT odontograma_paciente_clinica_tipo_unique
         UNIQUE (paciente_id, clinica_id, tipo)
 );
-
 -- 2. Indices de consulta
 CREATE INDEX IF NOT EXISTS idx_odontograma_paciente_id
     ON public.odontograma_registros (paciente_id);
-
 CREATE INDEX IF NOT EXISTS idx_odontograma_clinica_id
     ON public.odontograma_registros (clinica_id);
-
 -- 3. Trigger para manter atualizado_em
 CREATE OR REPLACE FUNCTION public.touch_odontograma_atualizado_em()
 RETURNS TRIGGER AS $$
@@ -44,43 +41,35 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-
 DROP TRIGGER IF EXISTS trg_odontograma_atualizado_em ON public.odontograma_registros;
 CREATE TRIGGER trg_odontograma_atualizado_em
     BEFORE UPDATE ON public.odontograma_registros
     FOR EACH ROW
     EXECUTE FUNCTION public.touch_odontograma_atualizado_em();
-
 -- 4. Auto-preenchimento de clinica_id (reutiliza a funcao existente set_clinica_id)
 DROP TRIGGER IF EXISTS trg_set_clinica_id ON public.odontograma_registros;
 CREATE TRIGGER trg_set_clinica_id
     BEFORE INSERT ON public.odontograma_registros
     FOR EACH ROW
     EXECUTE FUNCTION public.set_clinica_id();
-
 -- 5. Habilitar RLS
 ALTER TABLE public.odontograma_registros ENABLE ROW LEVEL SECURITY;
-
 -- 6. Politicas RLS multi-tenant
 DROP POLICY IF EXISTS "Tenant Select odontograma_registros" ON public.odontograma_registros;
 CREATE POLICY "Tenant Select odontograma_registros" ON public.odontograma_registros
     FOR SELECT USING (clinica_id = public.get_my_clinica_id());
-
 DROP POLICY IF EXISTS "Tenant Insert odontograma_registros" ON public.odontograma_registros;
 CREATE POLICY "Tenant Insert odontograma_registros" ON public.odontograma_registros
     FOR INSERT WITH CHECK (
         clinica_id = public.get_my_clinica_id()
         OR clinica_id IS NULL
     );
-
 DROP POLICY IF EXISTS "Tenant Update odontograma_registros" ON public.odontograma_registros;
 CREATE POLICY "Tenant Update odontograma_registros" ON public.odontograma_registros
     FOR UPDATE USING (clinica_id = public.get_my_clinica_id());
-
 DROP POLICY IF EXISTS "Tenant Delete odontograma_registros" ON public.odontograma_registros;
 CREATE POLICY "Tenant Delete odontograma_registros" ON public.odontograma_registros
     FOR DELETE USING (clinica_id = public.get_my_clinica_id());
-
 -- 7. Comentarios de documentacao
 COMMENT ON TABLE public.odontograma_registros IS
     'Registo interativo do estado de cada dente por paciente. '

@@ -27,12 +27,10 @@ ON CONFLICT (id) DO UPDATE
     SET public = false,
         file_size_limit = 10485760,
         allowed_mime_types = ARRAY['application/pdf', 'image/jpeg', 'image/png'];
-
 -- ── 2. Remoção de Políticas Anteriores (Garantia de Idempotência) ─────────────
 DROP POLICY IF EXISTS "consentimentos-evidencias: download restrito ao tenant" ON storage.objects;
 DROP POLICY IF EXISTS "consentimentos-evidencias: upload restrito ao tenant" ON storage.objects;
 DROP POLICY IF EXISTS "consentimentos-evidencias: delete restrito ao admin" ON storage.objects;
-
 -- ── 3. Política de Leitura/Download: Apenas membros da mesma clínica ──────────
 CREATE POLICY "consentimentos-evidencias: download restrito ao tenant"
 ON storage.objects FOR SELECT
@@ -46,11 +44,9 @@ USING (
         LIMIT 1
     )
 );
-
 COMMENT ON POLICY "consentimentos-evidencias: download restrito ao tenant" ON storage.objects IS
     'Permite que profissionais de saúde e recepcionistas autorizados da clínica '
     'façam download/visualização de evidências de consentimento do seu próprio tenant via signed URL.';
-
 -- ── 4. Política de Upload: Restrito ao tenant do usuário autenticado ──────────
 CREATE POLICY "consentimentos-evidencias: upload restrito ao tenant"
 ON storage.objects FOR INSERT
@@ -65,11 +61,9 @@ WITH CHECK (
         LIMIT 1
     )
 );
-
 COMMENT ON POLICY "consentimentos-evidencias: upload restrito ao tenant" ON storage.objects IS
     'Garante que uploads de termos de consentimento sejam gravados exclusivamente '
     'sob o prefixo UUID da clínica do operador.';
-
 -- ── 5. Política de Exclusão: Restrito aos administradores da clínica ──────────
 CREATE POLICY "consentimentos-evidencias: delete restrito ao admin"
 ON storage.objects FOR DELETE
@@ -84,6 +78,5 @@ USING (
         LIMIT 1
     )
 );
-
 COMMENT ON POLICY "consentimentos-evidencias: delete restrito ao admin" ON storage.objects IS
     'Apenas administradores de clínica podem realizar expurgo controlado de evidências.';

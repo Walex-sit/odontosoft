@@ -10,6 +10,13 @@ import { useClinica } from '../contexts/ClinicaContext';
 import { hasPermission } from '../lib/permissions';
 import { UserRole } from '../components/RequireAuth';
 
+interface BottomNavItem {
+  name: string;
+  href: string;
+  icon: React.ElementType;
+  allowedRoles?: UserRole[];
+}
+
 export function BottomNav() {
   const pathname = usePathname();
   const { profile } = useAuth();
@@ -17,10 +24,10 @@ export function BottomNav() {
 
   const isSuper = profile?.role === 'super_admin';
 
-  let visibleItems: { name: string; href: string; icon: any }[] = [];
+  let visibleItems: BottomNavItem[] = [];
 
   if (isSuper) {
-    if (!isSuperAdminContext) {
+    if (isSuperAdminContext) {
       visibleItems = [
         { name: 'Geral',       href: '/admin',             icon: ShieldCheck },
         { name: 'Clínicas',    href: '/admin/clinicas',    icon: Building2 },
@@ -29,6 +36,7 @@ export function BottomNav() {
       ];
     } else {
       visibleItems = [
+        { name: 'Dashboard', href: '/overview',   icon: Home },
         { name: 'Agenda',    href: '/agenda',     icon: CalendarDays },
         { name: 'Pacientes', href: '/pacientes',  icon: Users },
         { name: 'Finanças',  href: '/financeiro', icon: CircleDollarSign },
@@ -36,11 +44,11 @@ export function BottomNav() {
       ];
     }
   } else {
-    const navItems: { name: string; href: string; icon: any; allowedRoles?: UserRole[] }[] = [
+    const navItems: BottomNavItem[] = [
       { name: 'Início',    href: '/overview',   icon: Home },
-      { name: 'Agenda',    href: '/agenda',     icon: CalendarDays,      allowedRoles: ['admin', 'dentista', 'recepcao'] },
-      { name: 'Pacientes', href: '/pacientes',  icon: Users,             allowedRoles: ['admin', 'dentista', 'recepcao'] },
-      { name: 'Finanças',  href: '/financeiro', icon: CircleDollarSign,  allowedRoles: ['admin', 'financeiro'] },
+      { name: 'Agenda',    href: '/agenda',     icon: CalendarDays,      allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
+      { name: 'Pacientes', href: '/pacientes',  icon: Users,             allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
+      { name: 'Finanças',  href: '/financeiro', icon: CircleDollarSign,  allowedRoles: ['admin', 'admin_clinica', 'financeiro'] },
     ];
 
     visibleItems = navItems.filter(

@@ -49,31 +49,26 @@ BEGIN
   END LOOP;
 END
 $guard$;
-
 -- 2) Tabela clinicas (usa "id" no lugar de clinica_id)
 DROP POLICY IF EXISTS tenant_guard_all ON public.clinicas;
 CREATE POLICY tenant_guard_all ON public.clinicas AS RESTRICTIVE FOR ALL TO authenticated
   USING (id = (SELECT public.get_my_clinica_id()) OR (SELECT public.is_super_admin()))
   WITH CHECK (id = (SELECT public.get_my_clinica_id()) OR (SELECT public.is_super_admin()));
-
 -- 3) Tabela user_profiles: fecha INSERT e DELETE e limita leitura e escrita a propria clinica
 DROP POLICY IF EXISTS tenant_guard_select ON public.user_profiles;
 DROP POLICY IF EXISTS tenant_guard_insert ON public.user_profiles;
 DROP POLICY IF EXISTS tenant_guard_update ON public.user_profiles;
 DROP POLICY IF EXISTS tenant_guard_delete ON public.user_profiles;
-
 CREATE POLICY tenant_guard_select ON public.user_profiles AS RESTRICTIVE FOR SELECT TO authenticated
   USING (id = (SELECT auth.uid())
          OR clinica_id = (SELECT public.get_my_clinica_id())
          OR (SELECT public.is_super_admin()));
-
 CREATE POLICY tenant_guard_insert ON public.user_profiles AS RESTRICTIVE FOR INSERT TO authenticated
   WITH CHECK ((SELECT public.is_super_admin())
               OR (id = (SELECT auth.uid())
                   AND clinica_id IS NULL
                   AND role::text <> 'super_admin'
                   AND is_lifetime IS NOT TRUE));
-
 CREATE POLICY tenant_guard_update ON public.user_profiles AS RESTRICTIVE FOR UPDATE TO authenticated
   USING (id = (SELECT auth.uid())
          OR clinica_id = (SELECT public.get_my_clinica_id())
@@ -81,11 +76,9 @@ CREATE POLICY tenant_guard_update ON public.user_profiles AS RESTRICTIVE FOR UPD
   WITH CHECK (id = (SELECT auth.uid())
               OR clinica_id = (SELECT public.get_my_clinica_id())
               OR (SELECT public.is_super_admin()));
-
 CREATE POLICY tenant_guard_delete ON public.user_profiles AS RESTRICTIVE FOR DELETE TO authenticated
   USING ((SELECT public.is_super_admin())
          OR (clinica_id = (SELECT public.get_my_clinica_id()) AND id <> (SELECT auth.uid())));
-
 -- 4) Prontuario e evolucao: exclusao proibida de verdade (RESTRICTIVE nao pode ser anulada)
 DO $proibido$
 BEGIN
@@ -99,7 +92,6 @@ BEGIN
   END IF;
 END
 $proibido$;
-
 -- 5) get_tenant_audit_logs precisa ler o schema private: SECURITY DEFINER com search_path vazio
 DO $audit$
 BEGIN

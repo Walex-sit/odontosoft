@@ -9,7 +9,6 @@ DO $$ BEGIN
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
-
 -- 2. Tabela de Perfis de Usuário
 CREATE TABLE IF NOT EXISTS public.user_profiles (
     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -19,7 +18,6 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
     especialidade TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 3. Tabela de Pacientes
 CREATE TABLE IF NOT EXISTS public.pacientes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -43,7 +41,6 @@ CREATE TABLE IF NOT EXISTS public.pacientes (
     lgpd_aceite_em TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 4. Tabela de Agendamentos
 CREATE TABLE IF NOT EXISTS public.agendamentos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -57,7 +54,6 @@ CREATE TABLE IF NOT EXISTS public.agendamentos (
     status TEXT NOT NULL DEFAULT 'agendado',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 5. Tabela de Prontuários
 CREATE TABLE IF NOT EXISTS public.prontuarios (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -67,7 +63,6 @@ CREATE TABLE IF NOT EXISTS public.prontuarios (
     tratamento TEXT,
     data_registro TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 6. Tabela de Procedimentos e Catálogo
 CREATE TABLE IF NOT EXISTS public.procedimentos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -76,7 +71,6 @@ CREATE TABLE IF NOT EXISTS public.procedimentos (
     valor_padrao NUMERIC(10, 2),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 7. Procedimentos Realizados (Produção Clínica)
 CREATE TABLE IF NOT EXISTS public.procedimentos_realizados (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -88,7 +82,6 @@ CREATE TABLE IF NOT EXISTS public.procedimentos_realizados (
     comissao_gerada NUMERIC(10, 2),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 8. Tabela de Regras de Comissões
 CREATE TABLE IF NOT EXISTS public.comissoes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -98,7 +91,6 @@ CREATE TABLE IF NOT EXISTS public.comissoes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT comissoes_proc_dent_unique UNIQUE(procedimento_id, dentista_id)
 );
-
 -- 9. Financeiro: Despesas, Fornecedores, Compras e Cobranças
 CREATE TABLE IF NOT EXISTS public.fornecedores (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -109,7 +101,6 @@ CREATE TABLE IF NOT EXISTS public.fornecedores (
     user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 CREATE TABLE IF NOT EXISTS public.compras (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     fornecedor_id UUID REFERENCES public.fornecedores(id) ON DELETE SET NULL,
@@ -120,7 +111,6 @@ CREATE TABLE IF NOT EXISTS public.compras (
     user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 CREATE TABLE IF NOT EXISTS public.despesas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     descricao TEXT NOT NULL,
@@ -132,7 +122,6 @@ CREATE TABLE IF NOT EXISTS public.despesas (
     user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 CREATE TABLE IF NOT EXISTS public.cobrancas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     paciente_id UUID REFERENCES public.pacientes(id) ON DELETE CASCADE,
@@ -141,7 +130,6 @@ CREATE TABLE IF NOT EXISTS public.cobrancas (
     status TEXT DEFAULT 'pendente',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 10. Tabela de Estoque
 CREATE TABLE IF NOT EXISTS public.estoque (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -152,7 +140,6 @@ CREATE TABLE IF NOT EXISTS public.estoque (
     minimo NUMERIC(10, 2) DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 -- 11. Tabela de Roles e Permissões Customizadas
 CREATE TABLE IF NOT EXISTS public.roles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

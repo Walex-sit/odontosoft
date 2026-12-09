@@ -22,14 +22,11 @@ CREATE TABLE IF NOT EXISTS public.super_admin_clinic_contexts (
     selected_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 COMMENT ON TABLE public.super_admin_clinic_contexts IS
     'Armazena o contexto de clínica temporariamente selecionado por um super_admin. '
     'Isola o contexto da identidade permanente do usuário (user_profiles).';
-
 -- Habilitar RLS estrito
 ALTER TABLE public.super_admin_clinic_contexts ENABLE ROW LEVEL SECURITY;
-
 DROP POLICY IF EXISTS "Apenas super_admin acessa contexto administrativo" ON public.super_admin_clinic_contexts;
 CREATE POLICY "Apenas super_admin acessa contexto administrativo"
     ON public.super_admin_clinic_contexts
@@ -37,11 +34,8 @@ CREATE POLICY "Apenas super_admin acessa contexto administrativo"
     TO authenticated
     USING (public.is_super_admin())
     WITH CHECK (public.is_super_admin());
-
 REVOKE ALL ON public.super_admin_clinic_contexts FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.super_admin_clinic_contexts TO authenticated, service_role;
-
-
 -- 2. Atualização de get_my_clinica_id() para resolução segura de contexto
 CREATE OR REPLACE FUNCTION public.get_my_clinica_id()
 RETURNS UUID
@@ -84,15 +78,11 @@ BEGIN
     RETURN COALESCE(v_context_clinica_id, v_profile_clinica_id);
 END;
 $function$;
-
 GRANT EXECUTE ON FUNCTION public.get_my_clinica_id() TO authenticated, anon, service_role;
-
 COMMENT ON FUNCTION public.get_my_clinica_id() IS
     'Retorna a clinica_id do usuário autenticado. '
     'Para usuários comuns: retorna user_profiles.clinica_id. '
     'Para super_admin: retorna a clínica do contexto ativo selecionado (ou NULL se em painel global).';
-
-
 -- 3. Trigger set_clinica_id(): permite NULL para super_admin em tabelas onde clinica_id é opcional
 CREATE OR REPLACE FUNCTION public.set_clinica_id()
 RETURNS trigger
@@ -117,8 +107,6 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
-
-
 -- 4. RPC para Definir Contexto de Clínica (set_super_admin_context)
 CREATE OR REPLACE FUNCTION public.set_super_admin_context(p_clinica_id UUID)
 RETURNS JSONB
@@ -191,11 +179,8 @@ BEGIN
     );
 END;
 $function$;
-
 REVOKE ALL ON FUNCTION public.set_super_admin_context(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_super_admin_context(UUID) TO authenticated, service_role;
-
-
 -- 5. RPC para Limpar Contexto de Clínica (clear_super_admin_context)
 CREATE OR REPLACE FUNCTION public.clear_super_admin_context()
 RETURNS JSONB
@@ -252,11 +237,8 @@ BEGIN
     RETURN jsonb_build_object('success', true);
 END;
 $function$;
-
 REVOKE ALL ON FUNCTION public.clear_super_admin_context() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.clear_super_admin_context() TO authenticated, service_role;
-
-
 -- 6. RPC para Consultar Contexto Ativo de Super Admin
 CREATE OR REPLACE FUNCTION public.get_super_admin_context()
 RETURNS TABLE (
@@ -291,11 +273,8 @@ BEGIN
     LIMIT 1;
 END;
 $function$;
-
 REVOKE ALL ON FUNCTION public.get_super_admin_context() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_super_admin_context() TO authenticated, service_role;
-
-
 -- 7. Políticas de RLS Adicionais para Super Admin
 -- Permite que super_admin atualize dados cadastrais de clínicas no painel global
 DROP POLICY IF EXISTS "Super Admin pode atualizar clinicas" ON public.clinicas;
@@ -305,7 +284,6 @@ CREATE POLICY "Super Admin pode atualizar clinicas"
     TO authenticated
     USING (public.is_super_admin())
     WITH CHECK (public.is_super_admin());
-
 -- Permite que super_admin visualize configurações de clínicas (logos, etc.) no painel global
 DROP POLICY IF EXISTS "Super Admin tem visão global de clinica_settings" ON public.clinica_settings;
 CREATE POLICY "Super Admin tem visão global de clinica_settings"
@@ -313,7 +291,6 @@ CREATE POLICY "Super Admin tem visão global de clinica_settings"
     FOR SELECT
     TO authenticated
     USING (public.is_super_admin());
-
 -- Permite que super_admin visualize logs de auditoria no painel global
 DROP POLICY IF EXISTS "Super Admin tem visão global de system_logs" ON public.system_logs;
 CREATE POLICY "Super Admin tem visão global de system_logs"

@@ -13,14 +13,10 @@ CREATE TABLE IF NOT EXISTS private.stripe_webhook_events (
     event_type   TEXT NOT NULL,
     processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 REVOKE ALL ON TABLE private.stripe_webhook_events FROM PUBLIC, anon, authenticated;
-
 COMMENT ON TABLE private.stripe_webhook_events IS
     'Tabela de controle de idempotência para webhooks do gateway de pagamentos. '
     'Evita reprocessamento de eventos duplicados (at-least-once delivery da Stripe).';
-
-
 -- ============================================================
 -- SEÇÃO 2 — BLINDAGEM TOTAL DA ANONIMIZAÇÃO (LGPD ART. 18)
 -- ============================================================
@@ -181,8 +177,6 @@ BEGIN
     RETURN v_resultado;
 END;
 $$;
-
-
 -- ============================================================
 -- SEÇÃO 3 — IMUTABILIDADE DA TABELA EVOLUCAO (CFO 198/2019)
 -- ============================================================
@@ -216,8 +210,6 @@ DO $$ BEGIN
             FOR DELETE USING (false);
     END IF;
 END $$;
-
-
 -- ============================================================
 -- SEÇÃO 4 — POLÍTICA RLS PARA TABELA ROLES
 -- ============================================================

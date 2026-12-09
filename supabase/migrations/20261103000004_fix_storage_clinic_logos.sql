@@ -30,17 +30,14 @@ DROP POLICY IF EXISTS "clinic-logos: leitura pública" ON storage.objects;
 DROP POLICY IF EXISTS "clinic-logos: upload isolado por tenant" ON storage.objects;
 DROP POLICY IF EXISTS "clinic-logos: update isolado por tenant" ON storage.objects;
 DROP POLICY IF EXISTS "clinic-logos: delete isolado por tenant" ON storage.objects;
-
 -- ── Acesso público de leitura (mantido — logos são ativos públicos de marca) ──
 CREATE POLICY "clinic-logos: leitura pública"
     ON storage.objects FOR SELECT
     USING (bucket_id = 'clinic-logos');
-
 COMMENT ON POLICY "clinic-logos: leitura pública" ON storage.objects IS
     'Logos de clínicas são publicamente acessíveis por URL. '
     'Logos não contêm dados sensíveis de pacientes — são ativos de marca. '
     'Avaliação de impacto: aceitável conforme política de privacidade do OdontoSoft.';
-
 -- ── Upload isolado por tenant ─────────────────────────────────────────────────
 -- Exige que o caminho do arquivo comece com o clinica_id do usuário autenticado.
 -- Formato esperado: <clinica_id>/logo.<ext>
@@ -57,12 +54,10 @@ CREATE POLICY "clinic-logos: upload isolado por tenant"
             LIMIT 1
         )
     );
-
 COMMENT ON POLICY "clinic-logos: upload isolado por tenant" ON storage.objects IS
     'Restringe upload de logos ao caminho do próprio tenant. '
     'Formato: <clinica_id>/logo.<ext>. Um admin da Clínica A não pode '
     'fazer upload no caminho da Clínica B. Corrige R-003 — Etapa 4.';
-
 -- ── Atualização isolada por tenant ────────────────────────────────────────────
 CREATE POLICY "clinic-logos: update isolado por tenant"
     ON storage.objects FOR UPDATE
@@ -76,7 +71,6 @@ CREATE POLICY "clinic-logos: update isolado por tenant"
             LIMIT 1
         )
     );
-
 -- ── Deleção isolada por tenant ────────────────────────────────────────────────
 CREATE POLICY "clinic-logos: delete isolado por tenant"
     ON storage.objects FOR DELETE
@@ -90,7 +84,6 @@ CREATE POLICY "clinic-logos: delete isolado por tenant"
             LIMIT 1
         )
     );
-
 -- ── Nota sobre buckets sensíveis ──────────────────────────────────────────────
 -- Revisão de todos os buckets existentes:
 --   1. 'clinic-logos'       → público (logos são ativos de marca) ✅ tratado acima
@@ -98,4 +91,4 @@ CREATE POLICY "clinic-logos: delete isolado por tenant"
 -- Os demais buckets (prontuários, receituários, consentimentos) devem ser
 -- criados como PRIVADOS com URLs assinadas (signed URLs com expiração) se/quando
 -- forem implementados. Não existem buckets adicionais no momento desta migration.
--- ==============================================================================
+-- ==============================================================================;

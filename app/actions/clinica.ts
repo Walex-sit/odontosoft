@@ -152,48 +152,55 @@ export async function updateClinicaSettings(payload: {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
+    const { supabase, user, profile } = ctx
 
-    // RBAC: apenas admin pode alterar configurações da clínica
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('clinica_id, role')
-      .eq('id', user.id)
-      .single()
-
-    if (!profile || (profile.role !== 'admin' && profile.role !== 'admin_clinica')) {
+    // RBAC: apenas admin, admin_clinica ou super_admin (em contexto ativo) podem alterar configurações
+    const callerRole = profile.role as string
+    if (!['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
       return { success: false, error: 'Apenas administradores podem alterar as configurações da clínica.' }
     }
 
-    const { id, target_clinica_id, ...fields } = payload
-    const targetClinicaId = profile.clinica_id || target_clinica_id
+    const { id: _ignoredId, target_clinica_id, ...fields } = payload
+    const { clinicaId: targetClinicaId, error: authClinicError } = await resolveAuthorizedClinicId(
+      supabase,
+      user,
+      { clinica_id: profile.clinica_id, role: callerRole },
+      target_clinica_id
+    )
 
-    // 1. Atualiza a tabela clinicas se clinica_id estiver definido
-    if (targetClinicaId) {
-      const updateClinicaPayload: {
-        atualizado_em: string
-        nome?: string
-        cnpj?: string | null
-        telefone?: string | null
-        email?: string | null
-        endereco?: string | null
-      } = {
-        atualizado_em: new Date().toISOString(),
-      }
-      if (fields.nome !== undefined) updateClinicaPayload.nome = fields.nome
-      if (fields.cnpj !== undefined) updateClinicaPayload.cnpj = fields.cnpj
-      if (fields.telefone !== undefined) updateClinicaPayload.telefone = fields.telefone
-      if (fields.email !== undefined) updateClinicaPayload.email = fields.email
-      if (fields.endereco !== undefined) updateClinicaPayload.endereco = fields.endereco
+    if (authClinicError) {
+      return { success: false, error: authClinicError }
+    }
 
-      const { error: clinicaErr } = await supabase
-        .from('clinicas')
-        .update(updateClinicaPayload)
-        .eq('id', targetClinicaId)
+    if (!targetClinicaId) {
+      return { success: false, error: 'Clínica não identificada no contexto atual.' }
+    }
 
-      if (clinicaErr) {
-        console.error('[clinica] Erro ao atualizar tabela clinicas:', clinicaErr.message)
-      }
+    // 1. Atualiza a tabela clinicas estritamente escopada por targetClinicaId
+    const updateClinicaPayload: {
+      atualizado_em: string
+      nome?: string
+      cnpj?: string | null
+      telefone?: string | null
+      email?: string | null
+      endereco?: string | null
+    } = {
+      atualizado_em: new Date().toISOString(),
+    }
+    if (fields.nome !== undefined) updateClinicaPayload.nome = fields.nome
+    if (fields.cnpj !== undefined) updateClinicaPayload.cnpj = fields.cnpj
+    if (fields.telefone !== undefined) updateClinicaPayload.telefone = fields.telefone
+    if (fields.email !== undefined) updateClinicaPayload.email = fields.email
+    if (fields.endereco !== undefined) updateClinicaPayload.endereco = fields.endereco
+
+    const { error: clinicaErr } = await supabase
+      .from('clinicas')
+      .update(updateClinicaPayload)
+      .eq('id', targetClinicaId)
+
+    if (clinicaErr) {
+      console.error('[clinica] Erro ao atualizar tabela clinicas:', clinicaErr.message)
+      return { success: false, error: clinicaErr.message }
     }
 
     // 2. Atualiza ou insere na tabela clinica_settings com isolamento estrito por clinica_id
@@ -213,45 +220,39 @@ export async function updateClinicaSettings(payload: {
       updated_at: new Date().toISOString(),
     }
 
-    if (targetClinicaId) {
-      const { data: existingSettings } = await supabase
+    const { data: existingSettings, error: fetchSettingsErr } = await supabase
+      .from('clinica_settings')
+      .select('id')
+      .eq('clinica_id', targetClinicaId)
+      .maybeSingle()
+
+    if (fetchSettingsErr) {
+      console.error('[clinica] fetchSettingsErr:', fetchSettingsErr.message)
+      return { success: false, error: fetchSettingsErr.message }
+    }
+
+    if (existingSettings) {
+      const { error } = await supabase
         .from('clinica_settings')
-        .select('id')
+        .update(updateSettingsPayload)
+        .eq('id', existingSettings.id)
         .eq('clinica_id', targetClinicaId)
-        .maybeSingle()
 
-      if (existingSettings) {
-        const { error } = await supabase
-          .from('clinica_settings')
-          .update(updateSettingsPayload)
-          .eq('id', existingSettings.id)
-
-        if (error) {
-          console.error('[clinica] updateClinicaSettings error:', error.message)
-          return { success: false, error: error.message }
-        }
-      } else {
-        const { error } = await supabase
-          .from('clinica_settings')
-          .insert({
-            ...updateSettingsPayload,
-            clinica_id: targetClinicaId,
-            nome: fields.nome || 'Minha Clínica',
-          })
-
-        if (error) {
-          console.error('[clinica] insertClinicaSettings error:', error.message)
-          return { success: false, error: error.message }
-        }
+      if (error) {
+        console.error('[clinica] updateClinicaSettings error:', error.message)
+        return { success: false, error: error.message }
       }
     } else {
       const { error } = await supabase
         .from('clinica_settings')
-        .update(updateSettingsPayload)
-        .eq('id', id)
+        .insert({
+          ...updateSettingsPayload,
+          clinica_id: targetClinicaId,
+          nome: fields.nome || 'Minha Clínica',
+        })
 
       if (error) {
-        console.error('[clinica] updateClinicaSettings error:', error.message)
+        console.error('[clinica] insertClinicaSettings error:', error.message)
         return { success: false, error: error.message }
       }
     }
@@ -413,51 +414,88 @@ export async function completarOnboarding(payload: {
       return { success: false, error: 'O nome da clínica é obrigatório.' }
     }
 
-    // Busca o perfil do usuário
-    const { data: profile } = await supabase
+    // Busca o perfil do usuário e valida vínculo e permissão
+    const { data: profile, error: profileError } = await supabase
       .from('user_profiles')
       .select('id, clinica_id, role, nome')
       .eq('id', user.id)
       .maybeSingle()
 
-    let clinicaId = profile?.clinica_id
+    if (profileError || !profile) {
+      return { success: false, error: 'Perfil do usuário não encontrado.' }
+    }
 
-    if (!clinicaId) {
-      // Se a clínica ainda não foi criada via webhook (ex: teste local ou delay do gateway),
-      // cria a clínica agora e vincula o usuário como admin
-      const { data: novaClinica, error: clinicaErr } = await supabase
-        .from('clinicas')
-        .insert([{
+    if (profile.role === 'super_admin') {
+      return { success: false, error: 'Contas Super Admin não realizam onboarding de clínica por este fluxo.' }
+    }
+
+    if (!profile.clinica_id) {
+      return {
+        success: false,
+        error: 'Nenhuma clínica vinculada à sua conta. Conclua o cadastro oficial ou aguarde a confirmação do pagamento.',
+      }
+    }
+
+    if (!['admin', 'admin_clinica'].includes(profile.role)) {
+      return {
+        success: false,
+        error: 'Apenas administradores da clínica podem concluir o onboarding cadastral.',
+      }
+    }
+
+    const clinicaId = profile.clinica_id
+
+    // Atualiza a clínica já existente e vinculada ao administrador
+    const { error: clinicaUpdateErr } = await supabase
+      .from('clinicas')
+      .update({
+        nome: payload.nomeClinica.trim(),
+        cnpj: payload.cnpjOuCpf?.trim() || null,
+        telefone: payload.telefone?.trim() || null,
+        endereco: payload.endereco?.trim() || null,
+        atualizado_em: new Date().toISOString(),
+      })
+      .eq('id', clinicaId)
+
+    if (clinicaUpdateErr) {
+      console.error('[completarOnboarding] Erro ao atualizar clinica:', clinicaUpdateErr.message)
+      return { success: false, error: clinicaUpdateErr.message }
+    }
+
+    // Atualiza ou insere clinica_settings
+    const { data: existingSettings, error: settingsQueryErr } = await supabase
+      .from('clinica_settings')
+      .select('id')
+      .eq('clinica_id', clinicaId)
+      .maybeSingle()
+
+    if (settingsQueryErr) {
+      console.error('[completarOnboarding] Erro ao consultar clinica_settings:', settingsQueryErr.message)
+      return { success: false, error: settingsQueryErr.message }
+    }
+
+    if (existingSettings) {
+      const { error: settingsUpdateErr } = await supabase
+        .from('clinica_settings')
+        .update({
           nome: payload.nomeClinica.trim(),
+          nome_exibido: payload.nomeClinica.trim(),
           cnpj: payload.cnpjOuCpf?.trim() || null,
           telefone: payload.telefone?.trim() || null,
           endereco: payload.endereco?.trim() || null,
-          plano: 'profissional',
-          status_assinatura: 'trial',
-          trial_ends_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-          ativo: true,
-        }])
-        .select('id')
-        .single()
-
-      if (clinicaErr || !novaClinica) {
-        console.error('[completarOnboarding] Erro ao criar clinica:', clinicaErr?.message)
-        return { success: false, error: clinicaErr?.message || 'Erro ao criar clínica.' }
-      }
-
-      clinicaId = novaClinica.id
-
-      // Vincula ao perfil do usuário como admin
-      await supabase
-        .from('user_profiles')
-        .update({
-          clinica_id: clinicaId,
-          role: 'admin',
+          cro_responsavel: payload.croResponsavel?.trim() || null,
+          nome_responsavel: payload.nomeResponsavel?.trim() || null,
+          updated_at: new Date().toISOString(),
         })
-        .eq('id', user.id)
+        .eq('id', existingSettings.id)
+        .eq('clinica_id', clinicaId)
 
-      // Cria clinica_settings
-      await supabase
+      if (settingsUpdateErr) {
+        console.error('[completarOnboarding] Erro ao atualizar clinica_settings:', settingsUpdateErr.message)
+        return { success: false, error: settingsUpdateErr.message }
+      }
+    } else {
+      const { error: settingsInsertErr } = await supabase
         .from('clinica_settings')
         .insert([{
           clinica_id: clinicaId,
@@ -467,55 +505,12 @@ export async function completarOnboarding(payload: {
           telefone: payload.telefone?.trim() || null,
           endereco: payload.endereco?.trim() || null,
           cro_responsavel: payload.croResponsavel?.trim() || null,
-          nome_responsavel: payload.nomeResponsavel?.trim() || profile?.nome || null,
+          nome_responsavel: payload.nomeResponsavel?.trim() || profile.nome || null,
         }])
-    } else {
-      // Atualiza a clínica já existente
-      await supabase
-        .from('clinicas')
-        .update({
-          nome: payload.nomeClinica.trim(),
-          cnpj: payload.cnpjOuCpf?.trim() || null,
-          telefone: payload.telefone?.trim() || null,
-          endereco: payload.endereco?.trim() || null,
-          atualizado_em: new Date().toISOString(),
-        })
-        .eq('id', clinicaId)
 
-      // Atualiza ou insere clinica_settings
-      const { data: existingSettings } = await supabase
-        .from('clinica_settings')
-        .select('id')
-        .eq('clinica_id', clinicaId)
-        .maybeSingle()
-
-      if (existingSettings) {
-        await supabase
-          .from('clinica_settings')
-          .update({
-            nome: payload.nomeClinica.trim(),
-            nome_exibido: payload.nomeClinica.trim(),
-            cnpj: payload.cnpjOuCpf?.trim() || null,
-            telefone: payload.telefone?.trim() || null,
-            endereco: payload.endereco?.trim() || null,
-            cro_responsavel: payload.croResponsavel?.trim() || null,
-            nome_responsavel: payload.nomeResponsavel?.trim() || null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', existingSettings.id)
-      } else {
-        await supabase
-          .from('clinica_settings')
-          .insert([{
-            clinica_id: clinicaId,
-            nome: payload.nomeClinica.trim(),
-            nome_exibido: payload.nomeClinica.trim(),
-            cnpj: payload.cnpjOuCpf?.trim() || null,
-            telefone: payload.telefone?.trim() || null,
-            endereco: payload.endereco?.trim() || null,
-            cro_responsavel: payload.croResponsavel?.trim() || null,
-            nome_responsavel: payload.nomeResponsavel?.trim() || null,
-          }])
+      if (settingsInsertErr) {
+        console.error('[completarOnboarding] Erro ao inserir clinica_settings:', settingsInsertErr.message)
+        return { success: false, error: settingsInsertErr.message }
       }
     }
 

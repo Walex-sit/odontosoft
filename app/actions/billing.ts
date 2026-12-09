@@ -76,6 +76,15 @@ export async function fetchClinicSubscription(targetClinicaId?: string): Promise
     }
 
     const isSuperAdmin = profile.role === 'super_admin'
+    const podeGerenciar = ['admin', 'admin_clinica', 'super_admin'].includes(profile.role || '')
+
+    if (!podeGerenciar) {
+      return {
+        success: false,
+        data: null,
+        error: 'Acesso negado: apenas administradores podem acessar a gestão de assinatura.',
+      }
+    }
 
     // Resolução segura de clínica com validação de autorização contra IDOR
     const { clinicaId, error: authClinicError } = await resolveAuthorizedClinicId(
@@ -105,8 +114,6 @@ export async function fetchClinicSubscription(targetClinicaId?: string): Promise
     )
     const isLifetime = profile.is_lifetime === true || isOwnerExactMatch
 
-    const podeGerenciar = ['admin', 'admin_clinica', 'super_admin'].includes(profile.role || '')
-
     // Busca detalhes da clínica
     const { data: clinica, error: clinicaErr } = await supabase
       .from('clinicas')
@@ -119,7 +126,7 @@ export async function fetchClinicSubscription(targetClinicaId?: string): Promise
     }
 
     // Busca contagem de dentistas e pacientes da clínica
-    const [{ count: dentistasCount }, { count: pacientesCount }] = await Promise.all([
+    const [{ count: dentistasCount }, { count: pacientesCount, error: pacientesErr }] = await Promise.all([
       supabase
         .from('user_profiles')
         .select('id', { count: 'exact', head: true })
@@ -130,6 +137,14 @@ export async function fetchClinicSubscription(targetClinicaId?: string): Promise
         .select('id', { count: 'exact', head: true })
         .eq('clinica_id', clinicaId),
     ])
+
+    if (pacientesErr || pacientesCount === null) {
+      return {
+        success: false,
+        data: null,
+        error: pacientesErr?.message || 'Não foi possível consultar a contagem de pacientes.',
+      }
+    }
 
     // Normalização do plano usando tabela compartilhada (PLANOS_SAAS)
     const rawPlano = (clinica.plano || 'essencial').toLowerCase()
@@ -238,7 +253,7 @@ export async function fetchClinicSubscription(targetClinicaId?: string): Promise
         cancelamentoEm: clinica.cancelamento_em,
         dentistasCadastrados: dentistasCount || 1,
         dentistasLimite: isLifetime ? 'Ilimitado' : dentistasLimite,
-        pacientesCadastrados: pacientesCount || 0,
+        pacientesCadastrados: pacientesCount,
         faturas,
         stripeCustomerId: clinica.stripe_customer_id,
         podeGerenciar,

@@ -31,7 +31,7 @@ export interface InternalSystemContext {
 }
 
 /**
- * Allowlist estrita de metadados para prontuários e evolução (LGPD / CFO 198/2019).
+ * Allowlist estrita de metadados para prontuários e evolução (LGPD / Prontuário).
  * Preserva exclusivamente identificadores e metadados estruturais para rastreabilidade,
  * bloqueando dados clínicos sensíveis na raiz e em objetos aninhados.
  */

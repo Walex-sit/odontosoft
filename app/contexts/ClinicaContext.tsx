@@ -38,6 +38,9 @@ export function ClinicaProvider({ children }: { children: React.ReactNode }) {
 
   const fetchClinicaData = async () => {
     if (!session?.user?.id) {
+      invalidateCache('clinica:info')
+      setClinica(null)
+      setIsSuperAdminContext(false)
       setLoading(false)
       return
     }
@@ -50,11 +53,11 @@ export function ClinicaProvider({ children }: { children: React.ReactNode }) {
         .eq('id', session.user.id)
         .maybeSingle()
 
-      let targetClinicaId = profile?.clinica_id
+      let targetClinicaId = profile?.role === 'super_admin' ? null : profile?.clinica_id
       let isSuperAdminCtx = false
 
-      // Para super_admin sem clínica fixa: verificar se há contexto administrativo ativo
-      if (!targetClinicaId && profile?.role === 'super_admin') {
+      // Para super_admin: verificar apenas se há contexto administrativo ativo explícito
+      if (profile?.role === 'super_admin') {
         const { data: ctx } = await supabase
           .from('super_admin_clinic_contexts')
           .select('clinica_id')
@@ -106,68 +109,7 @@ export function ClinicaProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    let mounted = true
-
     fetchClinicaData()
-
-    // Monitorar mudanças em clinicas
-    const channelClinicas = supabase
-      .channel('clinicas_changes_ctx')
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'clinicas' },
-        (payload: any) => {
-          if (payload.new && mounted) {
-            setClinica((prev) => {
-              // Só atualiza se for a mesma clínica do usuário
-              if (prev?.id && payload.new.id && payload.new.id !== prev.id) {
-                return prev
-              }
-              const updated: ClinicaData = {
-                id: payload.new.id || prev?.id || '',
-                nome: payload.new.nome !== undefined ? payload.new.nome : (prev?.nome || ''),
-                logo_url: prev?.logo_url || null,
-                nome_exibido: prev?.nome_exibido || null,
-              }
-              setCached('clinica:info', updated)
-              return updated
-            })
-          }
-        }
-      )
-      .subscribe()
-
-    // Monitorar mudanças em clinica_settings
-    const channelSettings = supabase
-      .channel('clinica_settings_changes_ctx')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'clinica_settings' },
-        (payload: any) => {
-          if (payload.new && mounted) {
-            setClinica((prev) => {
-              if (prev?.id && payload.new.clinica_id && payload.new.clinica_id !== prev.id) {
-                return prev
-              }
-              const updated: ClinicaData = {
-                id: prev?.id || payload.new.clinica_id || '',
-                nome: prev?.nome || '',
-                logo_url: payload.new.logo_url !== undefined ? payload.new.logo_url : (prev?.logo_url || null),
-                nome_exibido: payload.new.nome_exibido !== undefined ? payload.new.nome_exibido : (prev?.nome_exibido || null),
-              }
-              setCached('clinica:info', updated)
-              return updated
-            })
-          }
-        }
-      )
-      .subscribe()
-
-    return () => {
-      mounted = false
-      supabase.removeChannel(channelClinicas)
-      supabase.removeChannel(channelSettings)
-    }
   }, [session?.user?.id])
 
   const refreshClinica = async () => {

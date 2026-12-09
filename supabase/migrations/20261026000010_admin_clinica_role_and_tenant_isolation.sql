@@ -15,7 +15,6 @@ EXCEPTION
     WHEN duplicate_object THEN null;
     WHEN undefined_object THEN null;
 END $$;
-
 -- 2. Atualização de public.is_admin() para suporte a 'admin_clinica'
 CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS BOOLEAN AS $$
@@ -25,7 +24,6 @@ RETURNS BOOLEAN AS $$
         WHERE id = auth.uid() AND (role::text = 'admin' OR role::text = 'admin_clinica')
     );
 $$ LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = public;
-
 -- 3. Atualização de public.provisionar_novo_tenant()
 CREATE OR REPLACE FUNCTION public.provisionar_novo_tenant(
     p_user_id                UUID,
@@ -88,6 +86,5 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) IS
     'Provisiona uma nova clínica exclusiva e limpa com UUID único, atribuindo a role admin_clinica ao usuário.';

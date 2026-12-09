@@ -17,6 +17,9 @@
 
 import { createServerClient } from '@/app/lib/supabase/server'
 import { supabaseAdmin } from '@/app/lib/supabase/admin'
+import { checkServerAuth } from '../lib/rbac'
+
+const PACIENTES_ALLOWED_ROLES = ['super_admin', 'admin_clinica', 'admin', 'dentista', 'recepcao']
 import { logAction, LogAction } from '@/app/lib/logger'
 import { requireActiveClinic, resolveAuthorizedClinicId } from '@/app/lib/auth-guards'
 
@@ -121,7 +124,13 @@ export async function createPatient(payload: {
     return { success: false, error: guardErr.message }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
 
   // Verifica sessão — lança se não autenticado
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -160,7 +169,13 @@ export async function createPatient(payload: {
 // ─── fetchPatients ─────────────────────────────────────────────────────────
 
 export async function fetchPatients(): Promise<ActionResult<Paciente[]>> {
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -187,7 +202,13 @@ export async function fetchPatients(): Promise<ActionResult<Paciente[]>> {
 export async function getPatientById(id: string): Promise<ActionResult<Paciente>> {
   if (!id) return { success: false, error: 'ID do paciente não informado.' }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -226,7 +247,13 @@ export async function searchPatientByCpf(cpf: string): Promise<ActionResult<Paci
     return { success: false, error: 'CPF inválido para busca (deve conter 11 dígitos).' }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado: sessão inválida.' }
@@ -273,7 +300,13 @@ export async function updatePatient(
     return { success: false, error: guardErr.message }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -357,7 +390,13 @@ export async function regularizarLgpd(
     return { success: false, error: guardErr.message }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -406,7 +445,13 @@ export async function deletePatient(
     return { success: false, error: guardErr.message }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
@@ -448,7 +493,13 @@ export async function getConformidadeConsentimentos(
 ): Promise<ActionResult<ConformidadeConsentimento[]>> {
   if (!pacienteId) return { success: false, error: 'ID do paciente não informado.' }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado.' }
@@ -469,7 +520,13 @@ export async function getConformidadeConsentimentos(
 }
 
 export async function getTermosPrivacidade(targetClinicaId?: string): Promise<ActionResult<TermoPrivacidade[]>> {
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado.' }
@@ -537,7 +594,13 @@ export async function registrarConsentimento(payload: {
     return { success: false, error: guardErr.message }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado.' }
@@ -713,7 +776,13 @@ export async function revogarConsentimento(
     return { success: false, error: guardErr.message }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado.' }
@@ -763,7 +832,7 @@ export async function revogarConsentimento(
   return { success: true }
 }
 
-// ─── anonimizarPaciente (LGPD Art. 18 / CFO 198/2019) ───────────────────────
+// ─── anonimizarPaciente (LGPD Art. 18 / Lei 13.787/2018) ─────────────────────
 
 export async function anonimizarPaciente(
   pacienteId: string,
@@ -781,7 +850,13 @@ export async function anonimizarPaciente(
     return { success: false, error: guardErr.message }
   }
 
-  const supabase = await createServerClient()
+  let supabase: Awaited<ReturnType<typeof createServerClient>>
+  try {
+    const auth = await checkServerAuth(PACIENTES_ALLOWED_ROLES)
+    supabase = auth.supabase
+  } catch (authErr: any) {
+    return { success: false, error: authErr.message || 'Não autorizado: sessão inválida.' }
+  }
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return { success: false, error: 'Não autorizado: faça login novamente.' }

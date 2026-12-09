@@ -29,6 +29,71 @@ interface TeamMember {
   clinica_id?: string | null
 }
 
+const ALL_VALID_ROLES = ['admin', 'admin_clinica', 'dentista', 'recepcao', 'financeiro', 'super_admin'] as const
+const MANAGER_ROLES = ['admin', 'admin_clinica', 'super_admin'] as const
+
+/**
+ * Retorna os papéis que o usuário logado tem permissão para atribuir na criação, convite ou edição.
+ */
+function getAssignableRoles(callerRole: string): readonly string[] {
+  if (callerRole === 'super_admin') {
+    return ALL_VALID_ROLES
+  }
+  if (callerRole === 'admin_clinica') {
+    return ['admin', 'dentista', 'recepcao', 'financeiro']
+  }
+  if (callerRole === 'admin') {
+    return ['dentista', 'recepcao', 'financeiro']
+  }
+  return []
+}
+
+/**
+ * Valida se o chamador pode gerenciar (editar ou excluir) o usuário-alvo com base no papel atual do alvo.
+ */
+function canManageTargetUser(
+  callerRole: string,
+  targetRole: string,
+  isSelf: boolean,
+  action: 'update' | 'delete'
+): { allowed: boolean; error?: string } {
+  if (!MANAGER_ROLES.includes(callerRole as (typeof MANAGER_ROLES)[number])) {
+    return { allowed: false, error: 'Apenas administradores podem gerenciar membros da equipe.' }
+  }
+
+  if (callerRole === 'super_admin') {
+    if (targetRole === 'super_admin') {
+      if (action === 'delete') {
+        return { allowed: false, error: 'Não é permitido excluir contas de Super Administrador.' }
+      }
+      if (!isSelf) {
+        return { allowed: false, error: 'Não é permitido alterar ou rebaixar outro Super Administrador.' }
+      }
+    }
+    return { allowed: true }
+  }
+
+  if (callerRole === 'admin_clinica') {
+    if (targetRole === 'super_admin') {
+      return { allowed: false, error: 'Apenas Super Administradores podem gerenciar contas de Super Administrador.' }
+    }
+    if (targetRole === 'admin_clinica' && (!isSelf || action === 'delete')) {
+      return { allowed: false, error: 'Não é permitido alterar ou excluir outro Administrador da Clínica.' }
+    }
+    return { allowed: true }
+  }
+
+  // callerRole === 'admin'
+  if (['admin', 'admin_clinica', 'super_admin'].includes(targetRole)) {
+    return {
+      allowed: false,
+      error: 'Administradores não podem alterar ou excluir outros administradores.',
+    }
+  }
+
+  return { allowed: true }
+}
+
 // ---------------------------------------------------------------------------
 // Cria conta de usuário via Admin API vinculada à clínica do admin logado
 // ---------------------------------------------------------------------------
@@ -42,24 +107,24 @@ export async function createUserAccount(data: {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: profile, error: profileErr } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = profile?.role as string
-    if (profileErr || !profile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { user, profile } = ctx
+    const callerRole = profile.role as string
+    if (!MANAGER_ROLES.includes(callerRole as (typeof MANAGER_ROLES)[number])) {
       return { success: false, error: 'Apenas administradores podem cadastrar novos membros.' }
     }
 
-    if (data.role === 'super_admin' && callerRole !== 'super_admin') {
-      return { success: false, error: 'Apenas Super Administradores podem cadastrar usuários com esta função.' }
+    if (!ALL_VALID_ROLES.includes(data.role as (typeof ALL_VALID_ROLES)[number])) {
+      return { success: false, error: 'Perfil de acesso inválido.' }
+    }
+
+    if (!getAssignableRoles(callerRole).includes(data.role)) {
+      return { success: false, error: 'Você não tem permissão para atribuir este perfil de acesso.' }
     }
 
     const clinicaId = profile.clinica_id
+    if (!clinicaId) {
+      return { success: false, error: 'Clínica não identificada no contexto atual. Selecione uma clínica antes de cadastrar membros.' }
+    }
 
     const { data: authData, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email: data.email,
@@ -90,8 +155,26 @@ export async function createUserAccount(data: {
 
     if (profileInsertError) {
       console.error('[users.createUserAccount] Erro ao criar perfil:', profileInsertError.message)
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      return { success: false, error: 'Erro ao criar perfil do usuário: ' + profileInsertError.message }
+      try {
+        const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
+        if (deleteError) {
+          console.error(
+            `[users.createUserAccount] Falha na exclusão compensatória do usuário ${authData.user.id}:`,
+            deleteError.message
+          )
+        }
+      } catch (deleteException: unknown) {
+        const deleteErrMsg =
+          deleteException instanceof Error ? deleteException.message : String(deleteException)
+        console.error(
+          `[users.createUserAccount] Exceção na exclusão compensatória do usuário ${authData.user.id}:`,
+          deleteErrMsg
+        )
+      }
+      return {
+        success: false,
+        error: 'Não foi possível concluir o provisionamento do usuário. Tente novamente.',
+      }
     }
 
     // Log de auditoria (P2.3)
@@ -128,21 +211,18 @@ export async function inviteTeamMember(data: {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: profile, error: profileErr } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id, nome')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = profile?.role as string
-    if (profileErr || !profile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { user, profile } = ctx
+    const callerRole = profile.role as string
+    if (!MANAGER_ROLES.includes(callerRole as (typeof MANAGER_ROLES)[number])) {
       return { success: false, error: 'Apenas administradores podem convidar novos membros.' }
     }
 
-    if (data.role === 'super_admin' && callerRole !== 'super_admin') {
-      return { success: false, error: 'Apenas Super Administradores podem convidar membros com esta função.' }
+    if (!ALL_VALID_ROLES.includes(data.role as (typeof ALL_VALID_ROLES)[number])) {
+      return { success: false, error: 'Perfil de acesso inválido.' }
+    }
+
+    if (!getAssignableRoles(callerRole).includes(data.role)) {
+      return { success: false, error: 'Você não tem permissão para convidar membros com este perfil de acesso.' }
     }
 
     const clinicaId = profile.clinica_id
@@ -208,32 +288,63 @@ export async function inviteTeamMember(data: {
       generatedInviteLink = linkData.properties?.action_link || `${redirectUrl}?email=${encodeURIComponent(cleanEmail)}`
     }
 
-    if (invitedUserId) {
-      // Garante que o registro em user_profiles receba o clinica_id e role correto
-      await supabaseAdmin.from('user_profiles').upsert({
-        id: invitedUserId,
-        nome: data.nome.trim(),
-        email: cleanEmail,
-        role: data.role as UserRole,
-        especialidade: data.especialidade || null,
-        clinica_id: clinicaId,
-      })
+    if (!invitedUserId) {
+      return { success: false, error: 'Usuário criado no Auth, mas sem ID retornado.' }
+    }
+
+    // Garante que o registro em user_profiles receba o clinica_id e role correto
+    const { error: profileInsertError } = await supabaseAdmin.from('user_profiles').upsert({
+      id: invitedUserId,
+      nome: data.nome.trim(),
+      email: cleanEmail,
+      role: data.role as UserRole,
+      especialidade: data.especialidade || null,
+      clinica_id: clinicaId,
+    })
+
+    if (profileInsertError) {
+      console.error('[users.inviteTeamMember] Erro ao provisionar perfil:', profileInsertError.message)
+      try {
+        const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(invitedUserId)
+        if (deleteError) {
+          console.error(
+            `[users.inviteTeamMember] Falha na exclusão compensatória do usuário ${invitedUserId}:`,
+            deleteError.message
+          )
+        }
+      } catch (deleteException: unknown) {
+        const deleteErrMsg =
+          deleteException instanceof Error ? deleteException.message : String(deleteException)
+        console.error(
+          `[users.inviteTeamMember] Exceção na exclusão compensatória do usuário ${invitedUserId}:`,
+          deleteErrMsg
+        )
+      }
+      return {
+        success: false,
+        error: 'Não foi possível concluir o provisionamento do usuário. Tente novamente.',
+      }
     }
 
     // Registra trilha de auditoria LGPD/Compliance SEM expor tokens ou credenciais
-    await logAction(
-      user.id,
-      'criacao',
-      'usuarios',
-      {
-        tipo: 'convite_membro_seguro',
-        convidado_email: cleanEmail,
-        convidado_nome: data.nome,
-        role: data.role,
-        clinica_id: clinicaId,
-      },
-      profile.nome
-    )
+    try {
+      await logAction(
+        user.id,
+        'criacao',
+        'usuarios',
+        {
+          tipo: 'convite_membro_seguro',
+          convidado_email: cleanEmail,
+          convidado_nome: data.nome,
+          role: data.role,
+          clinica_id: clinicaId,
+        },
+        profile.nome
+      )
+    } catch (auditErr: unknown) {
+      const auditMsg = auditErr instanceof Error ? auditErr.message : 'Erro desconhecido na auditoria.'
+      console.error('[users.inviteTeamMember] Falha ao registrar auditoria:', auditMsg)
+    }
 
     return { success: true, inviteLink: generatedInviteLink }
   } catch (err: unknown) {
@@ -287,16 +398,9 @@ export async function deleteUserAccount(
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: currentProfile } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = currentProfile?.role as string
-    if (!currentProfile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { supabase, user, profile: currentProfile } = ctx
+    const callerRole = currentProfile.role as string
+    if (!MANAGER_ROLES.includes(callerRole as (typeof MANAGER_ROLES)[number])) {
       return { success: false, error: 'Apenas administradores podem excluir membros da equipe.' }
     }
 
@@ -314,14 +418,13 @@ export async function deleteUserAccount(
       return { success: false, error: 'Usuário não encontrado.' }
     }
 
-    if (targetProfile.role === 'super_admin' && callerRole !== 'super_admin') {
-      return { success: false, error: 'Apenas Super Administradores podem excluir contas de Super Administrador.' }
+    const targetCheck = canManageTargetUser(callerRole, targetProfile.role, false, 'delete')
+    if (!targetCheck.allowed) {
+      return { success: false, error: targetCheck.error }
     }
 
-    if (callerRole !== 'super_admin') {
-      if (!currentProfile.clinica_id || targetProfile.clinica_id !== currentProfile.clinica_id) {
-        return { success: false, error: 'Acesso negado: usuário pertence a outra clínica.' }
-      }
+    if (!currentProfile.clinica_id || targetProfile.clinica_id !== currentProfile.clinica_id) {
+      return { success: false, error: 'Acesso negado: usuário pertence a outra clínica.' }
     }
 
     const { error: profileError } = await supabaseAdmin
@@ -376,23 +479,16 @@ export async function updateUserAccount(data: {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
     try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
-    const { supabase, user } = ctx
-
-    const { data: currentProfile } = await supabase
-      .from('user_profiles')
-      .select('role, clinica_id')
-      .eq('id', user.id)
-      .single()
-
-    const callerRole = currentProfile?.role as string
-    if (!currentProfile || !['admin', 'admin_clinica', 'super_admin'].includes(callerRole)) {
+    const { supabase, user, profile: currentProfile } = ctx
+    const callerRole = currentProfile.role as string
+    if (!MANAGER_ROLES.includes(callerRole as (typeof MANAGER_ROLES)[number])) {
       return { success: false, error: 'Apenas administradores podem alterar membros da equipe.' }
     }
 
-    // CORREÇÃO P1.7: Verifica se o usuário alvo pertence estritamente à mesma clínica
+    // CORREÇÃO P1.7: Verifica se o usuário alvo pertence estritamente à mesma clínica e valida papel atual
     const { data: targetProfile } = await supabase
       .from('user_profiles')
-      .select('clinica_id')
+      .select('id, clinica_id, role')
       .eq('id', data.id)
       .single()
 
@@ -400,18 +496,27 @@ export async function updateUserAccount(data: {
       return { success: false, error: 'Usuário não encontrado.' }
     }
 
-    if (currentProfile.clinica_id && targetProfile.clinica_id !== currentProfile.clinica_id) {
+    if (!currentProfile.clinica_id || targetProfile.clinica_id !== currentProfile.clinica_id) {
       return { success: false, error: 'Acesso negado: o usuário pertence a outra clínica.' }
     }
 
-    // Proteção contra elevação indevida de privilégios para super_admin
-    if (data.role === 'super_admin' && callerRole !== 'super_admin') {
-      return { success: false, error: 'Apenas o Super Admin pode atribuir a função de Super Admin.' }
+    const isSelf = data.id === user.id
+    const targetCheck = canManageTargetUser(callerRole, targetProfile.role, isSelf, 'update')
+    if (!targetCheck.allowed) {
+      return { success: false, error: targetCheck.error }
     }
 
-    // Impedir auto-promoção de perfil
-    if (data.id === user.id && data.role !== currentProfile.role && callerRole !== 'super_admin') {
+    if (!ALL_VALID_ROLES.includes(data.role as (typeof ALL_VALID_ROLES)[number])) {
+      return { success: false, error: 'Perfil de acesso inválido.' }
+    }
+
+    // Impedir auto-alteração de nível de permissão (exceto super_admin mantendo/gerenciando próprio perfil)
+    if (isSelf && data.role !== currentProfile.role && callerRole !== 'super_admin') {
       return { success: false, error: 'Auto-alteração de nível de permissão não permitida.' }
+    }
+
+    if (!(isSelf && data.role === currentProfile.role) && !getAssignableRoles(callerRole).includes(data.role)) {
+      return { success: false, error: 'Você não tem permissão para atribuir este perfil de acesso.' }
     }
 
     const { error } = await supabase

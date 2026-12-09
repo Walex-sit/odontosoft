@@ -15,31 +15,22 @@ ALTER TABLE public.clinicas
     ADD COLUMN IF NOT EXISTS plano_preco_id TEXT,
     ADD COLUMN IF NOT EXISTS periodo_fim TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS cancelamento_em TIMESTAMPTZ;
-
 COMMENT ON COLUMN public.clinicas.stripe_customer_id IS
     'Identificador do cliente no gateway Stripe (ex: cus_123456789).';
-
 COMMENT ON COLUMN public.clinicas.stripe_subscription_id IS
     'Identificador da assinatura ativa no Stripe (ex: sub_123456789).';
-
 COMMENT ON COLUMN public.clinicas.status_assinatura IS
     'Estado financeiro da conta SaaS: trial (avaliação), ativo (adimplente), '
     'inadimplente (falha de pagamento/bloqueio de escrita), cancelado, pendente.';
-
 COMMENT ON COLUMN public.clinicas.periodo_fim IS
     'Data de encerramento do período de faturamento atual.';
-
 -- Índices para buscas rápidas em webhooks
 CREATE INDEX IF NOT EXISTS idx_clinicas_stripe_customer
     ON public.clinicas(stripe_customer_id);
-
 CREATE INDEX IF NOT EXISTS idx_clinicas_stripe_sub
     ON public.clinicas(stripe_subscription_id);
-
 CREATE INDEX IF NOT EXISTS idx_clinicas_status_assinatura
     ON public.clinicas(status_assinatura);
-
-
 -- ============================================================
 -- SEÇÃO 2 — BLOQUEIO OPERACIONAL POR INADIMPLÊNCIA (BILLING LOCK)
 -- ============================================================
@@ -78,31 +69,25 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
 COMMENT ON FUNCTION public.check_tenant_billing_status() IS
     'Trigger de proteção de negócio: impede a criação de novos pacientes, '
     'prontuários e agendamentos caso a clínica esteja inadimplente ou cancelada.';
-
 -- Aplica o trigger nas tabelas operacionais principais
 DROP TRIGGER IF EXISTS trg_billing_lock_pacientes ON public.pacientes;
 CREATE TRIGGER trg_billing_lock_pacientes
     BEFORE INSERT ON public.pacientes
     FOR EACH ROW
     EXECUTE FUNCTION public.check_tenant_billing_status();
-
 DROP TRIGGER IF EXISTS trg_billing_lock_prontuarios ON public.prontuarios;
 CREATE TRIGGER trg_billing_lock_prontuarios
     BEFORE INSERT ON public.prontuarios
     FOR EACH ROW
     EXECUTE FUNCTION public.check_tenant_billing_status();
-
 DROP TRIGGER IF EXISTS trg_billing_lock_agendamentos ON public.agendamentos;
 CREATE TRIGGER trg_billing_lock_agendamentos
     BEFORE INSERT ON public.agendamentos
     FOR EACH ROW
     EXECUTE FUNCTION public.check_tenant_billing_status();
-
-
 -- ============================================================
 -- SEÇÃO 3 — RPC DE PROVISIONAMENTO ATÔMICO DE TENANT
 -- ============================================================
@@ -166,7 +151,6 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) IS
     'Provisiona uma nova clínica após a confirmação de checkout no gateway de pagamento, '
     'atribuindo a clínica e o papel de admin ao usuário contratante.';

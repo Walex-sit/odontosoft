@@ -147,3 +147,135 @@ export function getSaoPauloDate(value: string | null | undefined): string | null
     timeZone: SAO_PAULO_TZ,
   }).format(dt);
 }
+
+export type DashboardPeriodKey = 'today' | '7d' | '30d' | '90d' | 'month' | 'mes_atual' | 'mes_anterior';
+
+export function formatSaoPauloHeaderDate(date: Date | string = new Date()): string {
+  const dt = typeof date === 'string' ? new Date(date) : date;
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: SAO_PAULO_TZ,
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(dt);
+}
+
+export function formatSaoPauloTime(date: Date | string = new Date()): string {
+  const dt = typeof date === 'string' ? new Date(date) : date;
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: SAO_PAULO_TZ,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(dt);
+}
+
+export function toSaoPauloDateString(date: Date | string = new Date()): string {
+  const dt = typeof date === 'string' ? new Date(date) : date;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: SAO_PAULO_TZ,
+  }).format(dt);
+}
+
+export function addDaysToDateString(dateStr: string, days: number): string {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day + days));
+  const y = utc.getUTCFullYear();
+  const m = pad2(utc.getUTCMonth() + 1);
+  const d = pad2(utc.getUTCDate());
+  return `${y}-${m}-${d}`;
+}
+
+export function buildDateStrip(startDateStr: string, length: number): string[] {
+  return Array.from({ length }, (_, idx) => addDaysToDateString(startDateStr, idx));
+}
+
+export function getSaoPauloHour(date: Date | string = new Date()): number {
+  const dt = typeof date === 'string' ? new Date(date) : date;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: SAO_PAULO_TZ,
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(dt);
+  const hourPart = parts.find((p) => p.type === 'hour');
+  return hourPart ? Number(hourPart.value) : 0;
+}
+
+export interface PeriodRangeSaoPaulo {
+  startDate: string;
+  endDate: string;
+  startIso: string;
+  endIso: string;
+  previousStartDate: string;
+  previousEndDate: string;
+  previousStartIso: string;
+  previousEndIso: string;
+  days: number;
+}
+
+export function getPeriodRangeSaoPaulo(
+  period: DashboardPeriodKey,
+  now: Date = new Date(),
+): PeriodRangeSaoPaulo {
+  const endDate = toSaoPauloDateString(now);
+  let startDate = endDate;
+  let days = 1;
+
+  if (period === 'today') {
+    days = 1;
+    startDate = endDate;
+  } else if (period === '7d') {
+    days = 7;
+    startDate = addDaysToDateString(endDate, -6);
+  } else if (period === '30d') {
+    days = 30;
+    startDate = addDaysToDateString(endDate, -29);
+  } else if (period === '90d') {
+    days = 90;
+    startDate = addDaysToDateString(endDate, -89);
+  } else if (period === 'month' || period === 'mes_atual') {
+    const [y, m, d] = endDate.split('-').map(Number);
+    startDate = `${y}-${pad2(m)}-01`;
+    days = d;
+  } else if (period === 'mes_anterior') {
+    const [y, m] = endDate.split('-').map(Number);
+    const bounds = getMonthBoundsSaoPaulo(y, m - 2);
+    startDate = bounds.startDate;
+    const prevEndDate = bounds.endDate;
+    const prevLastDay = Number(prevEndDate.split('-')[2]);
+    days = prevLastDay;
+    const prevBounds = getMonthBoundsSaoPaulo(y, m - 3);
+    const currentBounds = getDateRangeBoundsSaoPaulo(startDate, prevEndDate);
+    const previousBounds = getDateRangeBoundsSaoPaulo(prevBounds.startDate, prevBounds.endDate);
+    return {
+      startDate,
+      endDate: prevEndDate,
+      startIso: currentBounds.startISO,
+      endIso: currentBounds.endISO,
+      previousStartDate: prevBounds.startDate,
+      previousEndDate: prevBounds.endDate,
+      previousStartIso: previousBounds.startISO,
+      previousEndIso: previousBounds.endISO,
+      days,
+    };
+  }
+
+  const previousEndDate = addDaysToDateString(startDate, -1);
+  const previousStartDate = addDaysToDateString(previousEndDate, -(days - 1));
+
+  const currentBounds = getDateRangeBoundsSaoPaulo(startDate, endDate);
+  const previousBounds = getDateRangeBoundsSaoPaulo(previousStartDate, previousEndDate);
+
+  return {
+    startDate,
+    endDate,
+    startIso: currentBounds.startISO,
+    endIso: currentBounds.endISO,
+    previousStartDate,
+    previousEndDate,
+    previousStartIso: previousBounds.startISO,
+    previousEndIso: previousBounds.endISO,
+    days,
+  };
+}

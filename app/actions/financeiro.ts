@@ -14,6 +14,9 @@
 
 import { createServerClient } from '@/app/lib/supabase/server';
 import { requireActiveClinic } from '@/app/lib/auth-guards';
+import { checkServerAuth } from '@/app/lib/rbac';
+
+const FINANCEIRO_ALLOWED_ROLES = ['super_admin', 'admin_clinica', 'admin', 'financeiro'];
 import type { Database } from '@/app/lib/database.types';
 import {
   getTodaySaoPaulo,
@@ -146,15 +149,7 @@ export async function fetchLancamentosFinanceiros(
   };
 
   try {
-    const supabase = await createServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, data: [], kpis: emptyKpis, error: 'Não autorizado.' };
-    }
+    const { supabase } = await checkServerAuth(FINANCEIRO_ALLOWED_ROLES);
 
     const dateRange = calcDateRange(filters.periodo);
     const isProfissionalFiltered =
@@ -204,7 +199,7 @@ export async function fetchLancamentosFinanceiros(
     // ── 3. Procedimentos Realizados (Produção Clínica dos Dentistas) ────────
     let procsQuery = supabase
       .from('procedimentos_realizados')
-      .select('id, valor_cobrado, comissao_gerada, data_realizacao, created_at, dentista_id, procedimento_id, paciente_id')
+      .select('id, valor_cobrado, comissao_gerada, data_realizacao, created_at, dentista_id, procedimento_id')
       .order('data_realizacao', { ascending: false });
 
     if (dateRange) {
@@ -217,15 +212,13 @@ export async function fetchLancamentosFinanceiros(
       procsQuery = procsQuery.eq('dentista_id', targetProfissionalId);
     }
 
-    const [procsRes, procedimentosDefRes, pacientesDefRes] = await Promise.all([
+    const [procsRes, procedimentosDefRes] = await Promise.all([
       procsQuery,
       supabase.from('procedimentos').select('id, nome'),
-      supabase.from('pacientes').select('id, nome'),
     ]);
 
     const procsRaw = procsRes.data ?? [];
     const procsDefMap = new Map((procedimentosDefRes.data ?? []).map((p) => [p.id, p.nome]));
-    const pacsDefMap = new Map((pacientesDefRes.data ?? []).map((p) => [p.id, p.nome]));
 
     // ── 4. Despesas ──────────────────────────────────────────────────────
     let despesasQuery = supabase
@@ -282,13 +275,12 @@ export async function fetchLancamentosFinanceiros(
 
     const lancamentosProcs: LancamentoFinanceiro[] = procsRaw.map((p) => {
       const procNome = (p.procedimento_id && procsDefMap.get(p.procedimento_id)) || 'Procedimento Clínico';
-      const pacNome = (p.paciente_id && pacsDefMap.get(p.paciente_id)) || 'Paciente';
       const profNome = p.dentista_id ? (profisMap[p.dentista_id] ?? null) : null;
 
       return {
         id: p.id,
         data: p.data_realizacao || p.created_at,
-        descricao: `${procNome} - ${pacNome}`,
+        descricao: procNome,
         categoria: 'Procedimento',
         forma: 'Pix / Cartão',
         valor: Number(p.valor_cobrado ?? 0),
@@ -390,15 +382,7 @@ export async function fetchLancamentosFinanceiros(
 
 export async function fetchProfissionaisSelect(): Promise<ProfissionaisResult> {
   try {
-    const supabase = await createServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, data: [], error: 'Não autorizado.' };
-    }
+    const { supabase } = await checkServerAuth(FINANCEIRO_ALLOWED_ROLES);
 
     const { data, error } = await supabase
       .from('user_profiles')
@@ -435,7 +419,10 @@ export async function createLancamentoFinanceiro(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>;
-    try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
+    try {
+      await checkServerAuth(FINANCEIRO_ALLOWED_ROLES);
+      ctx = await requireActiveClinic();
+    } catch (guardErr: any) { return { success: false, error: guardErr.message } }
     const { supabase, user } = { supabase: ctx.supabase, user: ctx.user };
 
     if (payload.tipo === 'receita') {
@@ -483,7 +470,10 @@ export async function marcarLancamentoComoPago(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>;
-    try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
+    try {
+      await checkServerAuth(FINANCEIRO_ALLOWED_ROLES);
+      ctx = await requireActiveClinic();
+    } catch (guardErr: any) { return { success: false, error: guardErr.message } }
     const { supabase } = ctx;
 
     if (origem === 'receita') {
@@ -526,7 +516,10 @@ export async function deleteLancamentoFinanceiro(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>;
-    try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
+    try {
+      await checkServerAuth(FINANCEIRO_ALLOWED_ROLES);
+      ctx = await requireActiveClinic();
+    } catch (guardErr: any) { return { success: false, error: guardErr.message } }
     const { supabase } = ctx;
 
     if (origem === 'receita') {
@@ -542,11 +535,10 @@ export async function deleteLancamentoFinanceiro(
         return { success: false, error: error.message };
       }
     } else if (origem === 'procedimento') {
-      const { error } = await supabase.from('procedimentos_realizados').delete().eq('id', id);
-      if (error) {
-        console.error('[financeiro.deleteLancamento] procedimento:', error.message);
-        return { success: false, error: error.message };
-      }
+      return {
+        success: false,
+        error: 'Exclusão de procedimentos realizados não é permitida para preservar o histórico de produção.',
+      };
     }
 
     return { success: true };
@@ -575,7 +567,10 @@ export async function updateLancamentoFinanceiro(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     let ctx: Awaited<ReturnType<typeof requireActiveClinic>>;
-    try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
+    try {
+      await checkServerAuth(FINANCEIRO_ALLOWED_ROLES);
+      ctx = await requireActiveClinic();
+    } catch (guardErr: any) { return { success: false, error: guardErr.message } }
     const { supabase } = ctx;
 
     if (payload.origem === 'receita') {

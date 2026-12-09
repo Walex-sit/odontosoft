@@ -14,6 +14,7 @@
  */
 
 import { createServerClient } from '@/app/lib/supabase/server';
+import { resolveAuthorizedClinicId } from '@/app/lib/auth-guards';
 
 // ==========================================
 // 1. Métricas Principais (KPIs)
@@ -106,29 +107,38 @@ export async function fetchDashboardMetrics(anoParam?: number, mesParam?: number
       ? Math.round(((faturamentoMensal - faturamentoMesAnterior) / faturamentoMesAnterior) * 100)
       : 0;
 
-    // 1.2 Pacientes Ativos Total
-    const { count: pacientesCount } = await supabase
-      .from('pacientes')
-      .select('id', { count: 'exact', head: true });
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role, clinica_id')
+      .eq('id', user.id)
+      .single();
 
-    const pacientesAtivos = pacientesCount || 0;
+    const { clinicaId } = profile
+      ? await resolveAuthorizedClinicId(supabase, user, profile)
+      : { clinicaId: null };
 
-    // Novos Pacientes nos últimos 7 dias
-    const { count: novosPacientesCount } = await supabase
-      .from('pacientes')
-      .select('id', { count: 'exact', head: true })
-      .gte('created_at', sevenDaysAgo);
+    // 1.2 Pacientes Ativos Total & Novos Pacientes (via RPC mínima)
+    const { data: pacientesResumo } = clinicaId
+      ? await supabase.rpc('get_pacientes_resumo_financeiro', { p_clinica_id: clinicaId })
+      : { data: [] };
 
-    const pacientesCrescimento = novosPacientesCount || 0;
+    const pacientesLista = pacientesResumo || [];
+    const pacientesAtivos = pacientesLista.length;
+    const pacientesCrescimento = pacientesLista.filter(
+      (p) => p.created_at && p.created_at >= sevenDaysAgo
+    ).length;
 
-    // 1.3 Consultas Hoje (da tabela agendamentos) usando a coluna data_consulta
-    const { data: agendaHoje } = await supabase
-      .from('agendamentos')
-      .select('status')
-      .eq('data_consulta', todayStr);
+    // 1.3 Consultas Hoje (da tabela agendamentos via RPC mínima)
+    const { data: agendaHoje } = clinicaId
+      ? await supabase.rpc('get_agendamentos_resumo_financeiro', {
+          p_clinica_id: clinicaId,
+          p_data_consulta: todayStr,
+        })
+      : { data: [] };
 
-    const consultasHoje = (agendaHoje || []).length;
-    const consultasRealizadasHoje = (agendaHoje || []).filter(a => 
+    const agendaLista = agendaHoje || [];
+    const consultasHoje = agendaLista.length;
+    const consultasRealizadasHoje = agendaLista.filter((a) =>
       ['atendido', 'realizado', 'concluido', 'confirmado'].includes(a.status)
     ).length;
 
@@ -236,19 +246,42 @@ export async function fetchDashboardAlerts(): Promise<{
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const todayIso = now.toISOString().slice(0, 10);
 
-    // ── Agendamentos do dia (ordenados por hora) ──────────────────────────────
-    const [{ data: agData }, { data: pacData }] = await Promise.all([
-      supabase
-        .from('agendamentos')
-        .select('id, hora_consulta, procedimento, status, paciente_id')
-        .eq('data_consulta', todayStr)
-        .not('status', 'in', '("cancelado","faltou")')
-        .order('hora_consulta', { ascending: true })
-        .limit(8),
-      supabase
-        .from('pacientes')
-        .select('id, nome'),
-    ]);
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role, clinica_id')
+      .eq('id', user.id)
+      .single();
+
+    const { clinicaId } = profile
+      ? await resolveAuthorizedClinicId(supabase, user, profile)
+      : { clinicaId: null };
+
+    // ── Agendamentos do dia (ordenados por hora, via RPC mínima) ─────────────
+    const isFinanceiro = profile?.role === 'financeiro';
+    const [{ data: agRaw }, { data: pacRaw }] = clinicaId
+      ? await Promise.all([
+          supabase.rpc('get_agendamentos_resumo_financeiro', {
+            p_clinica_id: clinicaId,
+            p_data_consulta: todayStr,
+          }),
+          isFinanceiro
+            ? Promise.resolve({ data: [] })
+            : supabase.rpc('get_pacientes_resumo_financeiro', { p_clinica_id: clinicaId }),
+        ])
+      : [{ data: [] }, { data: [] }];
+
+    const agData = ((agRaw || []) as unknown as Array<{
+      id: string;
+      hora_consulta: string;
+      procedimento: string | null;
+      status: string;
+      paciente_id: string | null;
+    }>)
+      .filter((a) => a.status !== 'cancelado' && a.status !== 'faltou')
+      .sort((a, b) => (a.hora_consulta || '').localeCompare(b.hora_consulta || ''))
+      .slice(0, 8);
+
+    const pacData = (pacRaw || []) as unknown as Array<{ id: string; nome: string }>;
 
     const pacMap: Record<string, string> = {};
     (pacData || []).forEach((p) => {
@@ -258,9 +291,9 @@ export async function fetchDashboardAlerts(): Promise<{
     const agendamentosDia: AgendamentoDia[] = (agData || []).map((a) => ({
       id: a.id,
       hora_consulta: a.hora_consulta,
-      procedimento: a.procedimento,
+      procedimento: isFinanceiro ? '' : (a.procedimento ?? ''),
       status: a.status,
-      paciente_nome: (a.paciente_id ? pacMap[a.paciente_id] : null) || 'Paciente',
+      paciente_nome: isFinanceiro ? 'Paciente' : ((a.paciente_id ? pacMap[a.paciente_id] : null) || 'Paciente'),
     }));
 
     // ── Estoque crítico (quantidade <= minimo) ────────────────────────────────

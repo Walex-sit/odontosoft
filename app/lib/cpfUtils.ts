@@ -1,7 +1,7 @@
 /**
  * cpfUtils.ts
  * Utilitários para máscara visual e validação matemática real de CPF.
- * Conformidade: CFO Resolução 198/2019 + LGPD Lei 13.709/18.
+ * Apoio à conformidade: LGPD Lei 13.709/18.
  */
 
 /**

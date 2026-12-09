@@ -21,7 +21,6 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 ALTER TABLE public.user_profiles
     ALTER COLUMN role SET DEFAULT 'admin_clinica';
-
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 2. Criar / substituir o trigger on_auth_user_created
 --    O Supabase cria automaticamente este trigger ao activar Auth.
@@ -63,19 +62,16 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
 COMMENT ON FUNCTION public.handle_new_user() IS
     'Trigger AFTER INSERT em auth.users. Cria ou actualiza o perfil em user_profiles '
     'com role=admin_clinica. A role só é actualizada se o valor anterior for restrito '
     '(dentista/recepcao/financeiro), protegendo admins existentes de downgrade.';
-
 -- Recria o trigger caso ainda não exista ou precise ser actualizado
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
     AFTER INSERT ON auth.users
     FOR EACH ROW
     EXECUTE FUNCTION public.handle_new_user();
-
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 3. Correcção retroactiva: qualquer perfil sem clinica_id ainda com role
 --    restrita é promovido a admin_clinica (utilizadores que registaram antes
@@ -86,7 +82,6 @@ SET role = 'admin_clinica'
 WHERE
     clinica_id IS NULL
     AND role::text IN ('dentista', 'recepcao', 'financeiro');
-
 -- Log informativo
 DO $$
 DECLARE

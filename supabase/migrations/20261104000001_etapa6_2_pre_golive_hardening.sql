@@ -31,18 +31,14 @@
 
 ALTER TABLE public.user_verification_codes
     ADD COLUMN IF NOT EXISTS code_hash TEXT;
-
 COMMENT ON COLUMN public.user_verification_codes.code_hash IS
     'Hash HMAC-SHA256 do código OTP para prevenção de leitura direta em caso de vazamento.';
-
 CREATE INDEX IF NOT EXISTS idx_user_verification_codes_hash
     ON public.user_verification_codes (email, code_hash, used, expires_at);
-
 -- Prevenção de múltiplos códigos ativos e mitigação de race condition
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_verification_codes_single_active 
     ON public.user_verification_codes (email) 
     WHERE (used = false);
-
 -- Função atômica transacional para solicitação de OTP com cooldown garantido no PostgreSQL
 CREATE OR REPLACE FUNCTION public.solicitar_codigo_otp(
     p_email      TEXT,
@@ -88,7 +84,6 @@ BEGIN
     RETURN v_new_id;
 END;
 $$;
-
 -- Função atômica para incremento seguro de tentativas no PostgreSQL
 CREATE OR REPLACE FUNCTION public.incrementar_tentativa_otp(p_code_id UUID)
 RETURNS TABLE (new_attempts INT, is_blocked BOOLEAN)
@@ -105,14 +100,10 @@ BEGIN
     RETURNING attempts, (attempts >= 5);
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.solicitar_codigo_otp(TEXT, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.solicitar_codigo_otp(TEXT, TEXT, TIMESTAMPTZ) TO service_role;
-
 REVOKE ALL ON FUNCTION public.incrementar_tentativa_otp(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.incrementar_tentativa_otp(UUID) TO service_role;
-
-
 -- ── 2. CONSTRAINT UNIQUE EM CLINICA_SETTINGS (SUPORTE A UPSERT/ON CONFLICT) ───
 
 DO $$ BEGIN
@@ -130,8 +121,6 @@ DO $$ BEGIN
             ADD CONSTRAINT clinica_settings_clinica_id_unique UNIQUE (clinica_id);
     END IF;
 END $$;
-
-
 -- ── 3. CORREÇÃO DE POLÍTICA RLS EM USER_PROFILES (ANTI-RECURSÃO INFINITA) ─────
 
 DO $$ 
@@ -145,7 +134,6 @@ BEGIN
         EXECUTE format('DROP POLICY %I ON public.user_profiles;', p.polname); 
     END LOOP; 
 END $$;
-
 CREATE OR REPLACE FUNCTION public.is_super_admin()
 RETURNS boolean
 LANGUAGE sql
@@ -159,17 +147,13 @@ AS $$
           AND role::text = 'super_admin'
     );
 $$;
-
 DROP POLICY IF EXISTS "super_admin_select_user_profiles" ON public.user_profiles;
 CREATE POLICY "super_admin_select_user_profiles" 
     ON public.user_profiles 
     FOR SELECT 
     USING (public.is_super_admin());
-
 COMMENT ON POLICY "super_admin_select_user_profiles" ON public.user_profiles IS
     'Visão global para super_admin sem recursão infinita através da função SECURITY DEFINER is_super_admin().';
-
-
 -- ── 4. CORREÇÃO DO TRIGGER PROTECT_USER_PROFILES_PRIVILEGES ───────────────────
 
 CREATE OR REPLACE FUNCTION public.protect_user_profiles_privileges()
@@ -216,8 +200,6 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
-
 -- ── 5. RPC-02: VALIDAÇÃO RIGOROSA EM PROVISIONAR_NOVO_TENANT ─────────────────
 
 DROP FUNCTION IF EXISTS public.provisionar_novo_tenant;
@@ -297,15 +279,11 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 -- Revogação estrita de execução: fecha brecha de criação gratuita de tenants
 REVOKE ALL ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) IS
     'Provisiona novo tenant B2B após pagamento no Stripe com validação estrita de auth.users (RPC-02).';
-
-
 -- ── 6. STORAGE-01: CORREÇÃO DE ROLES NO BUCKET CONSENTIMENTOS-EVIDENCIAS ─────
 
 -- Garantir bucket privado
@@ -321,12 +299,10 @@ ON CONFLICT (id) DO UPDATE
     SET public = false,
         file_size_limit = 10485760,
         allowed_mime_types = ARRAY['application/pdf', 'image/jpeg', 'image/png'];
-
 -- Idempotência de políticas
 DROP POLICY IF EXISTS "consentimentos-evidencias: download restrito ao tenant" ON storage.objects;
 DROP POLICY IF EXISTS "consentimentos-evidencias: upload restrito ao tenant" ON storage.objects;
 DROP POLICY IF EXISTS "consentimentos-evidencias: delete restrito ao admin" ON storage.objects;
-
 -- Leitura / Download
 CREATE POLICY "consentimentos-evidencias: download restrito ao tenant"
 ON storage.objects FOR SELECT
@@ -344,7 +320,6 @@ USING (
         )
     )
 );
-
 -- Upload
 CREATE POLICY "consentimentos-evidencias: upload restrito ao tenant"
 ON storage.objects FOR INSERT
@@ -359,7 +334,6 @@ WITH CHECK (
         LIMIT 1
     )
 );
-
 -- Exclusão / Expulgo Regulatório: Apenas admin_clinica (do próprio tenant) e super_admin
 CREATE POLICY "consentimentos-evidencias: delete restrito ao admin"
 ON storage.objects FOR DELETE
@@ -378,6 +352,5 @@ USING (
         )
     )
 );
-
 COMMENT ON POLICY "consentimentos-evidencias: delete restrito ao admin" ON storage.objects IS
     'Expurgo regulatório restrito a admin_clinica do tenant proprietário e super_admin (STORAGE-01).';

@@ -29,19 +29,14 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ── 1. Colunas de Rastreabilidade Concorrente na Tabela Clinicas ───────────────
 ALTER TABLE public.clinicas
   ADD COLUMN IF NOT EXISTS stripe_last_event_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS stripe_subscription_created TIMESTAMPTZ;
-
 COMMENT ON COLUMN public.clinicas.stripe_last_event_at IS
   'Timestamp do evento Stripe mais recente aplicado com sucesso na assinatura atual.';
-
 COMMENT ON COLUMN public.clinicas.stripe_subscription_created IS
   'Timestamp de criação real da assinatura Stripe ativa (subscription.created). Comprova legitimidade pós-cancelamento.';
-
-
 -- ── 2. RPC: stripe_fail_event (Hardened com Tratamento Seguro de Token) ─────────
 CREATE OR REPLACE FUNCTION public.stripe_fail_event(
   p_event_id    TEXT,
@@ -86,11 +81,8 @@ BEGIN
   RETURN v_rows > 0;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) TO service_role;
-
-
 -- ── 3. RPC: stripe_apply_subscription_update (Validação + Mutação Transacional) ─
 CREATE OR REPLACE FUNCTION public.stripe_apply_subscription_update(
   p_subscription_id      TEXT,
@@ -270,11 +262,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 4. RPC: stripe_apply_invoice_payment_succeeded (Atômica Transacional) ──────
 CREATE OR REPLACE FUNCTION public.stripe_apply_invoice_payment_succeeded(
   p_subscription_id      TEXT,
@@ -435,11 +424,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 5. RPC: stripe_apply_invoice_payment_failed (Proteção Temporal de Inadimplência) ─
 CREATE OR REPLACE FUNCTION public.stripe_apply_invoice_payment_failed(
   p_subscription_id TEXT,
@@ -505,11 +491,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_invoice_payment_failed(TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_invoice_payment_failed(TEXT, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 6. RPC: stripe_apply_checkout_completed (Ativação Transacional Segura) ────
 CREATE OR REPLACE FUNCTION public.stripe_apply_checkout_completed(
   p_clinica_id           UUID,
@@ -598,11 +581,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 7. RPC: stripe_apply_subscription_deleted (Cancelamento Concorrente Seguro) ─
 CREATE OR REPLACE FUNCTION public.stripe_apply_subscription_deleted(
   p_subscription_id TEXT,
@@ -653,16 +633,12 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_subscription_deleted(TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_subscription_deleted(TEXT, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 8. Correção dos Comentários de Auditoria LGPD e CFO ───────────────────────
 COMMENT ON FUNCTION private.fn_audit_trigger() IS
   'Trigger de auditoria LGPD e CFO. Para pacientes, prontuarios e evolucao: preserva a rastreabilidade '
   'estritamente necessária (identificadores e metadados como autor e IP para conformidade e segurança legal), '
   'sem duplicar conteúdo clínico sensível (diagnóstico, descrição, evolução ou tratamento) na trilha genérica '
   'de logs (private.audit_logs). O histórico clínico integral é preservado exclusivamente no armazenamento original.';
-
 COMMIT;

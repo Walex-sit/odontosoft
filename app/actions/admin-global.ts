@@ -19,6 +19,7 @@ import { cookies } from 'next/headers'
 import { checkServerAuth } from '@/app/lib/rbac'
 import { supabaseAdmin } from '@/app/lib/supabase/admin'
 import { DB_PLAN_CATALOG, getDbPlanInfo } from '@/app/lib/plans'
+import { summarizeClinicsStatus } from '@/app/lib/admin-classification'
 
 const CONTEXT_COOKIE_NAME = 'odontosoft_admin_context'
 
@@ -114,11 +115,13 @@ export async function getGlobalPlatformMetrics(): Promise<{
     if (clinicasErr) throw new Error(clinicasErr.message)
 
     const list = clinicas || []
-    const totalClinicas = list.length
-    const clinicasAtivas = list.filter((c: any) => c.status_assinatura === 'ativo' && c.ativo).length
-    const clinicasTrial = list.filter((c: any) => c.status_assinatura === 'trial').length
-    const clinicasInadimplentes = list.filter((c: any) => c.status_assinatura === 'inadimplente').length
-    const clinicasCanceladas = list.filter((c: any) => c.status_assinatura === 'cancelado' || !c.ativo).length
+    const {
+      totalClinicas,
+      clinicasAtivas,
+      clinicasTrial,
+      clinicasInadimplentes,
+      clinicasCanceladas,
+    } = summarizeClinicsStatus(list)
 
     // MRR Estimado usando tabela oficial compartilhada em app/lib/plans.ts
     const mrrEstimado = list
@@ -619,15 +622,9 @@ export async function selectClinicContextAction(clinicaId: string): Promise<{
       throw new Error(rpcErr.message)
     }
 
-    // 2. Persistir contexto no cookie HttpOnly com expiração segura de 8 horas
-    const cookieStore = await cookies()
-    cookieStore.set(CONTEXT_COOKIE_NAME, clinicaId, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 8 * 60 * 60, // 8 horas
-    })
+    // Contexto persistido exclusivamente no banco (super_admin_clinic_contexts)
+    // via RPC set_super_admin_context. O cookie legado odontosoft_admin_context
+    // não é mais gravado aqui, sendo apenas limpo nos fluxos de saída/consulta.
 
     return {
       success: true,
@@ -662,6 +659,44 @@ export async function exitClinicContextAction(): Promise<{
   } catch (err: any) {
     console.error('[admin-global.exitClinicContextAction] Erro:', err.message)
     return { success: false, error: err.message }
+  }
+}
+
+// ─── 6b. Resolução segura de rota pós-login ──────────────────────────────────
+
+export async function resolvePostLoginRedirectAction(): Promise<string> {
+  try {
+    const { createServerClient } = await import('@/app/lib/supabase/server')
+    const supabase = await createServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+
+    if (!user) {
+      return '/login'
+    }
+
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    if (profile?.role === 'super_admin') {
+      // Novo login de super_admin: limpar qualquer contexto residual de clínica
+      const { error: rpcErr } = await (supabase.rpc as any)('clear_super_admin_context')
+      if (rpcErr) {
+        console.warn('[admin-global.resolvePostLoginRedirectAction] RPC warning:', rpcErr.message)
+      }
+
+      const cookieStore = await cookies()
+      cookieStore.delete(CONTEXT_COOKIE_NAME)
+
+      return '/admin'
+    }
+
+    return '/overview'
+  } catch (err: any) {
+    console.error('[admin-global.resolvePostLoginRedirectAction] Erro:', err.message)
+    return '/overview'
   }
 }
 
@@ -710,6 +745,38 @@ export async function getActiveClinicContextAction(): Promise<{
       clinica: null,
       error: err.message,
     }
+  }
+}
+
+import type { RecentAdminActivityItem } from '@/app/lib/admin-global-types'
+
+/**
+ * Busca os registros mais recentes de atividade administrativa em system_logs.
+ */
+export async function getRecentAdminActivityAction(limit = 8): Promise<{
+  success: boolean
+  data?: RecentAdminActivityItem[]
+  error?: string
+}> {
+  try {
+    await checkServerAuth(['super_admin'])
+
+    const safeLimit = Math.min(Math.max(1, limit), 20)
+    const { data, error } = await supabaseAdmin
+      .from('system_logs')
+      .select('id, action, entity, created_at, clinica_id')
+      .order('created_at', { ascending: false })
+      .limit(safeLimit)
+
+    if (error) throw new Error(error.message)
+
+    return {
+      success: true,
+      data: (data || []) as RecentAdminActivityItem[],
+    }
+  } catch (err: any) {
+    console.error('[admin-global.getRecentAdminActivityAction] Erro:', err.message)
+    return { success: false, error: err.message }
   }
 }
 

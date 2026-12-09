@@ -1,16 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { supabase } from '../../lib/supabaseClient'
-import { logClientAction } from '@/app/actions/audit'
-import { Search, Plus, Filter, Shield, Users, Eye, EyeOff, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { fetchTeamMembers, createUserAccount, updateUserAccount } from '@/app/actions/users'
+import { Search, Plus, Filter, Users, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../../components/RequireAuth'
+import { toast } from 'sonner'
 
-type Role = 'admin' | 'dentista' | 'recepcao' | 'financeiro'
+type Role = 'admin' | 'admin_clinica' | 'dentista' | 'recepcao' | 'financeiro'
 
 interface Usuario {
   id: string
   nome: string
+  email?: string | null
   role: Role
 }
 
@@ -29,8 +30,9 @@ function validarSenha(senha: string): string | null {
   return null
 }
 
-const ROLE_LABELS: Record<Role, { label: string; color: string }> = {
+const ROLE_LABELS: Record<string, { label: string; color: string }> = {
   admin: { label: 'Administrador', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/40' },
+  admin_clinica: { label: 'Admin da Clínica', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/40' },
   dentista: { label: 'Dentista', color: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
   recepcao: { label: 'Recepção', color: 'bg-amber-100 text-amber-700 border-amber-200' },
   financeiro: { label: 'Financeiro', color: 'bg-[var(--primary-subtle)] text-[var(--primary)] border-[var(--primary)]/40' },
@@ -40,9 +42,14 @@ export default function Usuarios() {
   const { session, refreshProfile } = useAuth()
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
   const [carregando, setCarregando] = useState(true)
+  const [busca, setBusca] = useState('')
+  const [filtrosRole, setFiltrosRole] = useState<Record<'admin' | 'dentista' | 'recepcao' | 'financeiro', boolean>>({
+    admin: true,
+    dentista: true,
+    recepcao: true,
+    financeiro: true,
+  })
 
-  // Form para "Novo" direto na sidebar ou modal?
-  // Pela UI corporativa, a sidebar pode ter o formulário ou filtros. Vamos colocar o formulário de convite na sidebar para aproveitar o espaço.
   const [form, setForm] = useState<NovoUsuarioForm>({ nome: '', email: '', senha: '', role: 'recepcao' })
   const [mostrarSenha, setMostrarSenha] = useState(false)
   const [salvando, setSalvando] = useState(false)
@@ -53,11 +60,18 @@ export default function Usuarios() {
     if (erro) setErro(null)
   }
 
+  function toggleFiltroRole(group: 'admin' | 'dentista' | 'recepcao' | 'financeiro') {
+    setFiltrosRole(prev => ({ ...prev, [group]: !prev[group] }))
+  }
+
   async function carregarUsuarios() {
     try {
-      const { data, error } = await supabase.from('user_profiles').select('id, nome, role')
-      if (error) console.error(error.message)
-      setUsuarios((data || []) as Usuario[])
+      const res = await fetchTeamMembers()
+      if (!res.success) {
+        console.error(res.error)
+        toast.error(res.error || 'Erro ao carregar equipe.')
+      }
+      setUsuarios((res.data || []) as Usuario[])
     } catch (e) {
       console.error(e)
     } finally {
@@ -66,23 +80,28 @@ export default function Usuarios() {
   }
 
   async function alterarRole(userId: string, novaRole: Role) {
-    const roleAnterior = usuarios.find(u => u.id === userId)?.role
+    const usuarioAtual = usuarios.find(u => u.id === userId)
+    if (!usuarioAtual) return
+    const roleAnterior = usuarioAtual.role
     setUsuarios(prev => prev.map(u => u.id === userId ? { ...u, role: novaRole } : u))
 
     try {
-      const { error } = await supabase.from('user_profiles').update({ role: novaRole }).eq('id', userId)
-      if (error) {
-        setUsuarios(prev => prev.map(u => u.id === userId ? { ...u, role: roleAnterior as Role } : u))
-        alert(`Erro ao alterar perfil: ${error.message}`)
+      const res = await updateUserAccount({
+        id: userId,
+        nome: usuarioAtual.nome,
+        role: novaRole,
+      })
+      if (!res.success) {
+        setUsuarios(prev => prev.map(u => u.id === userId ? { ...u, role: roleAnterior } : u))
+        toast.error(`Erro ao alterar perfil: ${res.error || 'Acesso negado.'}`)
       } else {
-        if (session?.user?.id) {
-          await logClientAction('edicao', 'usuarios', { user_id_afetado: userId, nova_role: novaRole })
-        }
+        toast.success('Perfil atualizado com sucesso!')
         if (userId === session?.user?.id) await refreshProfile()
       }
-    } catch (e: any) {
-      setUsuarios(prev => prev.map(u => u.id === userId ? { ...u, role: roleAnterior as Role } : u))
-      alert(`Erro inesperado: ${e.message || e}`)
+    } catch (e: unknown) {
+      setUsuarios(prev => prev.map(u => u.id === userId ? { ...u, role: roleAnterior } : u))
+      const msg = e instanceof Error ? e.message : String(e)
+      toast.error(`Erro inesperado: ${msg}`)
     }
   }
 
@@ -94,44 +113,48 @@ export default function Usuarios() {
 
     setSalvando(true)
     try {
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+      const res = await createUserAccount({
+        nome: form.nome.trim(),
         email: form.email.trim(),
         password: form.senha,
-        options: { data: { full_name: form.nome.trim() } },
+        role: form.role,
       })
 
-      if (signUpError) {
-        setErro(signUpError.message)
-        setSalvando(false)
-        return
-      }
-
-      const userId = signUpData.user?.id
-      if (!userId) {
-        setErro('Erro ao obter ID do usuário.')
-        setSalvando(false)
-        return
-      }
-
-      const { error: profileError } = await supabase
-        .from('user_profiles')
-        .upsert({ id: userId, nome: form.nome.trim(), role: form.role }, { onConflict: 'id' })
-
-      if (profileError) {
-        setErro(`Usuário criado, erro no perfil: ${profileError.message}`)
+      if (!res.success) {
+        setErro(res.error || 'Erro ao cadastrar usuário.')
       } else {
-        await logClientAction('criacao', 'usuarios', { email: form.email.trim(), role: form.role })
+        toast.success('Usuário cadastrado e vinculado à clínica!')
         setForm({ nome: '', email: '', senha: '', role: 'recepcao' })
-        carregarUsuarios()
+        await carregarUsuarios()
       }
-    } catch (e: any) {
-      setErro(e.message || 'Erro inesperado')
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Erro inesperado'
+      setErro(msg)
     } finally {
       setSalvando(false)
     }
   }
 
   useEffect(() => { carregarUsuarios() }, [])
+
+  const usuariosFiltrados = useMemo(() => {
+    const q = busca.trim().toLowerCase()
+    return usuarios.filter(u => {
+      const roleGroup: 'admin' | 'dentista' | 'recepcao' | 'financeiro' =
+        u.role === 'admin' || u.role === 'admin_clinica'
+          ? 'admin'
+          : u.role === 'dentista' || u.role === 'recepcao' || u.role === 'financeiro'
+            ? u.role
+            : 'admin'
+      if (!filtrosRole[roleGroup]) return false
+      if (!q) return true
+      return (
+        (u.nome || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        u.id.toLowerCase().includes(q)
+      )
+    })
+  }, [usuarios, busca, filtrosRole])
 
   return (
     <div className="flex w-full h-full overflow-hidden text-[var(--text-primary)] font-sans text-sm">
@@ -217,16 +240,36 @@ export default function Usuarios() {
           </div>
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer">
-              <input type="checkbox" defaultChecked className="rounded border-[var(--border)]" /> Administradores
+              <input
+                type="checkbox"
+                checked={filtrosRole.admin}
+                onChange={() => toggleFiltroRole('admin')}
+                className="rounded border-[var(--border)]"
+              /> Administradores
             </label>
             <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer">
-              <input type="checkbox" defaultChecked className="rounded border-[var(--border)]" /> Dentistas
+              <input
+                type="checkbox"
+                checked={filtrosRole.dentista}
+                onChange={() => toggleFiltroRole('dentista')}
+                className="rounded border-[var(--border)]"
+              /> Dentistas
             </label>
             <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer">
-              <input type="checkbox" defaultChecked className="rounded border-[var(--border)]" /> Recepção
+              <input
+                type="checkbox"
+                checked={filtrosRole.recepcao}
+                onChange={() => toggleFiltroRole('recepcao')}
+                className="rounded border-[var(--border)]"
+              /> Recepção
             </label>
             <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer">
-              <input type="checkbox" defaultChecked className="rounded border-[var(--border)]" /> Financeiro
+              <input
+                type="checkbox"
+                checked={filtrosRole.financeiro}
+                onChange={() => toggleFiltroRole('financeiro')}
+                className="rounded border-[var(--border)]"
+              /> Financeiro
             </label>
           </div>
         </div>
@@ -239,18 +282,24 @@ export default function Usuarios() {
             <Search size={16} />
             <input
               type="text"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar usuário..."
               className="bg-transparent border-none focus:outline-none text-sm w-full text-[var(--text-primary)] placeholder-[var(--text-secondary)]"
             />
           </div>
-          <button className="flex items-center gap-1 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] rounded px-4 py-1.5 text-xs font-semibold">
-            <Plus size={14} /> Convidar
+          <button
+            type="button"
+            onClick={carregarUsuarios}
+            className="flex items-center gap-1 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] rounded px-4 py-1.5 text-xs font-semibold"
+          >
+            <Plus size={14} /> Atualizar Lista
           </button>
         </header>
 
         <div className="flex-1 overflow-y-auto p-6 bg-[var(--bg-surface)]">
           <h1 className="text-lg font-bold text-[var(--text-primary)] mb-6 flex items-center gap-2">
-            <Users size={20} className="text-[var(--primary)]" /> Usuários do Sistema ({usuarios.length})
+            <Users size={20} className="text-[var(--primary)]" /> Usuários do Sistema ({usuariosFiltrados.length})
           </h1>
 
           <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded shadow-sm overflow-x-auto">
@@ -270,12 +319,12 @@ export default function Usuarios() {
                   <tr>
                     <td colSpan={4} className="p-6 text-center text-[var(--text-muted)]">Carregando...</td>
                   </tr>
-                ) : usuarios.length === 0 ? (
+                ) : usuariosFiltrados.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="p-6 text-center text-[var(--text-muted)]">Nenhum usuário encontrado.</td>
                   </tr>
                 ) : (
-                  usuarios.map(u => {
+                  usuariosFiltrados.map(u => {
                     const info = ROLE_LABELS[u.role] || ROLE_LABELS['recepcao']
                     return (
                       <tr key={u.id} className="border-b border-[var(--border)] hover:bg-[var(--bg-surface)] transition-colors">
@@ -298,6 +347,7 @@ export default function Usuarios() {
                             onChange={(e) => alterarRole(u.id, e.target.value as Role)}
                           >
                             <option value="admin">Administrador</option>
+                            <option value="admin_clinica">Admin da Clínica</option>
                             <option value="dentista">Dentista</option>
                             <option value="recepcao">Recepção</option>
                             <option value="financeiro">Financeiro</option>

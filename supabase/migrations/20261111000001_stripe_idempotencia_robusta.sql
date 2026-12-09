@@ -11,7 +11,6 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ============================================================
 -- SEÇÃO 1 — MIGRAÇÃO DA TABELA DE IDEMPOTÊNCIA
 -- ============================================================
@@ -25,7 +24,6 @@ ALTER TABLE private.stripe_webhook_events
   ADD COLUMN IF NOT EXISTS processed_at   TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS attempts       INTEGER NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS last_error     TEXT;
-
 -- Remove a coluna processed_at antiga que era NOT NULL DEFAULT now()
 -- (a nova processed_at é nullable — só preenchida na conclusão)
 -- A coluna foi adicionada como nova com IF NOT EXISTS; se já existia com NOT NULL,
@@ -33,7 +31,6 @@ ALTER TABLE private.stripe_webhook_events
 ALTER TABLE private.stripe_webhook_events
   ALTER COLUMN processed_at DROP NOT NULL,
   ALTER COLUMN processed_at SET DEFAULT NULL;
-
 -- Remove o DEFAULT de processed_at na coluna original (se ainda presente)
 -- Esta etapa é idempotente — não falha se a coluna já foi alterada
 DO $$
@@ -45,18 +42,14 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN NULL;
 END;
 $$;
-
 -- Índice para busca eficiente por status (recovery de events abandonados)
 CREATE INDEX IF NOT EXISTS idx_stripe_webhook_events_status
   ON private.stripe_webhook_events (status, claimed_at);
-
 -- Atualiza o comentário da tabela
 COMMENT ON TABLE private.stripe_webhook_events IS
   'Controle de idempotência para webhooks Stripe com estados: '
   'processing (reservado), processed (concluído com sucesso), failed (falha registrada). '
   'Acesso externo SOMENTE via RPCs seguras no schema public (service_role).';
-
-
 -- ============================================================
 -- SEÇÃO 2 — RPC: CLAIM ATÔMICO DE EVENTO (processing)
 -- ============================================================
@@ -117,16 +110,12 @@ BEGIN
   END IF;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_claim_event(TEXT, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_claim_event(TEXT, TEXT, INTEGER) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_claim_event IS
   'Reserva atomicamente um evento Stripe para processamento. '
   'Retorna ''claimed'', ''duplicate'' ou ''in_progress''. '
   'Acesso restrito a service_role. SECURITY DEFINER com search_path blindado.';
-
-
 -- ============================================================
 -- SEÇÃO 3 — RPC: MARCAR EVENTO COMO PROCESSADO (processed)
 -- ============================================================
@@ -148,15 +137,11 @@ BEGIN
     AND status = 'processing';
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_complete_event(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_complete_event(TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_complete_event IS
   'Marca um evento Stripe como processado com sucesso. '
   'Deve ser chamado apenas após todos os efeitos de negócio serem persistidos.';
-
-
 -- ============================================================
 -- SEÇÃO 4 — RPC: REGISTRAR FALHA NO PROCESSAMENTO (failed)
 -- ============================================================
@@ -181,15 +166,11 @@ BEGIN
     AND status = 'processing';
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_fail_event(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_fail_event(TEXT, TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_fail_event IS
   'Registra falha no processamento de um evento Stripe. '
   'O evento pode ser retentado na próxima chamada de stripe_claim_event após expiração.';
-
-
 -- ============================================================
 -- SEÇÃO 5 — RPC AUXILIAR: STATUS DO EVENTO (diagnóstico)
 -- ============================================================
@@ -223,11 +204,8 @@ BEGIN
   WHERE swe.id = p_event_id;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_event_status(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_event_status(TEXT) TO service_role;
-
-
 -- ============================================================
 -- SEÇÃO 6 — PROTEÇÕES CONTRA REATIVAÇÃO INDEVIDA POR FATURA
 --           Função auxiliar de verificação de assinatura ativa
@@ -312,15 +290,11 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ)
   TO service_role;
-
 COMMENT ON FUNCTION public.stripe_should_activate_on_invoice IS
   'Verifica se um evento invoice.payment_succeeded deve reativar a clínica. '
   'Bloqueia reativação por eventos fora de ordem ou de assinaturas substituídas.';
-
 COMMIT;
-

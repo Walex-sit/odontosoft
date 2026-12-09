@@ -75,8 +75,6 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
-
 -- ── 2. STORAGE AUDIT DE EXCLUSÃO (ITEM 9) ────────────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.audit_storage_evidence_deletion()
@@ -117,14 +115,11 @@ BEGIN
     RETURN OLD;
 END;
 $$;
-
 DROP TRIGGER IF EXISTS tr_audit_storage_evidence_deletion ON storage.objects;
 CREATE TRIGGER tr_audit_storage_evidence_deletion
     AFTER DELETE ON storage.objects
     FOR EACH ROW
     EXECUTE FUNCTION public.audit_storage_evidence_deletion();
-
-
 -- ── 3. RPC PROVISIONAR_NOVO_TENANT IDEMPOTENTE (ITEM 10) ─────────────────────
 
 CREATE OR REPLACE FUNCTION public.provisionar_novo_tenant(
@@ -221,11 +216,8 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) TO service_role;
-
-
 -- ── 4. FUNÇÕES RLS COM SEARCH_PATH SEGURO (ITEM 11.7) ────────────────────────
 
 CREATE OR REPLACE FUNCTION public.get_my_clinica_id()
@@ -239,7 +231,6 @@ AS $$
     WHERE id = auth.uid()
     LIMIT 1;
 $$;
-
 CREATE OR REPLACE FUNCTION public.get_my_role()
 RETURNS text
 LANGUAGE sql
@@ -251,7 +242,6 @@ AS $$
     WHERE id = auth.uid()
     LIMIT 1;
 $$;
-
 CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS boolean
 LANGUAGE sql
@@ -265,12 +255,10 @@ AS $$
           AND role::text IN ('admin', 'admin_clinica', 'super_admin')
     );
 $$;
-
 -- Invalidação preventiva de códigos OTP legados que ainda estavam ativos
 UPDATE public.user_verification_codes
 SET used = true
 WHERE used = false;
-
 -- ==============================================================================
 -- 7. RESERVA ATÔMICA CONDICIONAL DE TENTATIVA OTP ANTES DA COMPARAÇÃO (ITEM 12)
 -- Incremento atômico condicional de attempts (attempts < 5 RETURNING) antes de comparar o hash.
@@ -299,13 +287,10 @@ BEGIN
         public.user_verification_codes.expires_at;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.reservar_tentativa_otp(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.reservar_tentativa_otp(UUID) TO service_role;
-
 -- Garante acesso irrestrito do service_role à tabela de códigos OTP
 GRANT ALL ON TABLE public.user_verification_codes TO service_role;
-
 -- ==============================================================================
 -- 8. PRIVILÉGIOS DE TABELA PARA AS ROLES SUPABASE (SERVICE_ROLE, AUTHENTICATED)
 -- Garante privilégios DML nas tabelas do schema public para que o RLS atue
@@ -316,15 +301,9 @@ GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
 GRANT ALL ON ALL ROUTINES IN SCHEMA public TO service_role;
-
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
-
 GRANT SELECT ON public.clinicas TO anon;
 GRANT SELECT ON public.roles TO anon;
-
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
-
-
-

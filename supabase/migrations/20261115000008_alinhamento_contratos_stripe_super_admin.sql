@@ -29,7 +29,6 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ── 1. RPC: stripe_apply_checkout_completed (Proteção Anti-Substituição e Customer ID) ──
 CREATE OR REPLACE FUNCTION public.stripe_apply_checkout_completed(
   p_clinica_id           UUID,
@@ -197,11 +196,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 2. RPC: stripe_apply_subscription_update (Proteção Anti-Substituição e Customer ID) ──
 CREATE OR REPLACE FUNCTION public.stripe_apply_subscription_update(
   p_subscription_id      TEXT,
@@ -453,11 +449,8 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 3. RPC: stripe_apply_invoice_payment_succeeded (Proteção Anti-Substituição e Customer ID) ──
 CREATE OR REPLACE FUNCTION public.stripe_apply_invoice_payment_succeeded(
   p_subscription_id      TEXT,
@@ -688,14 +681,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
-
 -- ── 4. RPC: stripe_should_activate_on_invoice (Validação Alinhada) ─────────────
 DROP FUNCTION IF EXISTS public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ);
-
 CREATE OR REPLACE FUNCTION public.stripe_should_activate_on_invoice(
   p_subscription_id      TEXT,
   p_customer_id          TEXT,
@@ -832,13 +821,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   TO service_role;
-
-
 -- ── 5. RPC: provisionar_novo_tenant (Bloqueio de super_admin e Preservação de Customer ID) ──
 CREATE OR REPLACE FUNCTION public.provisionar_novo_tenant(
     p_user_id                UUID,
@@ -1057,12 +1043,8 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Provisiona novo tenant B2B com bloqueio estrito de super_admin, proteção de Customer ID, concorrência serializada via FOR UPDATE e vinculação atômica.';
-
 COMMIT;
-

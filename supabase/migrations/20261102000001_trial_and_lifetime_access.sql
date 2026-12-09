@@ -7,20 +7,15 @@
 ALTER TABLE public.clinicas
   ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ
     DEFAULT (now() + INTERVAL '7 days');
-
 COMMENT ON COLUMN public.clinicas.trial_ends_at IS
   'Data e hora em que o período de trial gratuito expira. NULL = sem trial (plano ativo pago).';
-
 -- ── 2. Flags de acesso especial em user_profiles ──────────────────────────────
 ALTER TABLE public.user_profiles
   ADD COLUMN IF NOT EXISTS is_lifetime BOOLEAN NOT NULL DEFAULT false;
-
 COMMENT ON COLUMN public.user_profiles.is_lifetime IS
   'Quando true, este utilizador tem acesso vitalício irrestrito — nunca é bloqueado por expiração de trial ou inadimplência. Reservado ao proprietário do sistema / Super Admin.';
-
 -- Adicionar 'super_admin' ao enum de roles de forma retrocompatível
 ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'super_admin';
-
 -- NOTA DE SEGURANÇA: Nenhum e-mail de proprietário é hardcoded em migrações.
 -- O provisionamento de Super Admin / Acesso Vitalício deve ser realizado
 -- exclusivamente pós-deploy via procedimento administrativo seguro autenticado
@@ -33,12 +28,10 @@ UPDATE public.clinicas
 SET trial_ends_at = NULL
 WHERE criado_em < now() - INTERVAL '7 days'
   AND status_assinatura IN ('ativo', 'trial');
-
 -- ── 4. Índice para performance das verificações de trial no proxy ─────────────
 CREATE INDEX IF NOT EXISTS idx_clinicas_trial_ends_at
   ON public.clinicas (trial_ends_at)
   WHERE trial_ends_at IS NOT NULL;
-
 CREATE INDEX IF NOT EXISTS idx_user_profiles_is_lifetime
   ON public.user_profiles (is_lifetime)
   WHERE is_lifetime = true;

@@ -105,14 +105,14 @@ export default function PoliticaDePrivacidadePage() {
           <section className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-6 sm:p-8">
             <h2 className="text-lg font-bold text-white mb-3 flex items-center gap-2">
               <span className="text-[var(--primary)] font-mono text-base">04.</span>
-              Direito ao Esquecimento e Retenção CFO (20 Anos)
+              Direito ao Esquecimento e Retenção Legal (20 Anos)
             </h2>
             <p>
               Em caso de solicitação de anonimização ou exclusão fundamentada no artigo 18 da LGPD por parte de um titular,
               o OdontoSoft disponibiliza à Controladora a funcionalidade de <strong className="text-white">Anonimização Dissociada</strong>.
               Os dados de identificação pessoal direta são eliminados, contudo os registros clínicos e faturas permanecem
-              preservados de forma pseudonimizada e irreversível para assegurar o cumprimento da obrigação legal de retenção por{' '}
-              <strong className="text-white">20 anos</strong> imposta pela Resolução CFO nº 198/2019 e art. 16, I da LGPD.
+              preservados de forma pseudonimizada e irreversível para assegurar o cumprimento do prazo mínimo de guarda de{' '}
+              <strong className="text-white">20 anos</strong> previsto na Lei Federal nº 13.787/2018 (art. 6º) e no art. 16, I da LGPD.
             </p>
           </section>
 
@@ -120,6 +120,28 @@ export default function PoliticaDePrivacidadePage() {
           <section className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-6 sm:p-8">
             <h2 className="text-lg font-bold text-white mb-3 flex items-center gap-2">
               <span className="text-[var(--primary)] font-mono text-base">05.</span>
+              Cookies e Tecnologias de Armazenamento
+            </h2>
+            <p className="mb-4">
+              O OdontoSoft utiliza apenas tecnologias de armazenamento estritamente necessárias para o funcionamento da plataforma e para registrar a preferência do usuário sobre o aviso de cookies:
+            </p>
+            <ul className="list-disc pl-5 space-y-2 text-[var(--text-secondary)]">
+              <li>
+                <strong className="text-white">Cookies essenciais de autenticação (Supabase Auth):</strong> utilizados para autenticar o usuário, manter a sessão ativa e renovar tokens de acesso durante a navegação.
+              </li>
+              <li>
+                <strong className="text-white">Preferência de aviso de cookies (<code className="text-white">localStorage</code>):</strong> a chave <code className="text-white">odontosoft_cookie_consent</code> armazena localmente no navegador o registro de aceite ou dispensa do banner informativo de cookies.
+              </li>
+              <li>
+                <strong className="text-white">Ausência de rastreamento e publicidade:</strong> não utilizamos cookies de analytics, marketing, publicidade comportamental ou rastreamento de terceiros.
+              </li>
+            </ul>
+          </section>
+
+          {/* Seção 6 */}
+          <section className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-6 sm:p-8">
+            <h2 className="text-lg font-bold text-white mb-3 flex items-center gap-2">
+              <span className="text-[var(--primary)] font-mono text-base">06.</span>
               Encarregado de Proteção de Dados (DPO)
             </h2>
             <p className="mb-3">

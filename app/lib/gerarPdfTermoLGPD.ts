@@ -2,7 +2,7 @@
  * gerarPdfTermoLGPD.ts
  * Gerador de Termo de Consentimento LGPD em PDF.
  *
- * Texto padrão CFO + LGPD Lei 13.709/18 — Resolução CFO 198/2019.
+ * Texto padrão LGPD Lei 13.709/18 e Lei 13.787/2018 / Res. CFO 91/2009.
  * Usa jsPDF (já presente no projeto) para compatibilidade com o padrão existente.
  */
 
@@ -80,7 +80,7 @@ export function gerarPdfTermoLGPD(dados: DadosTermoLGPD): void {
   doc.setTextColor(100, 116, 139)
   doc.setFont('helvetica', 'normal')
   doc.text(
-    'Tratamento de Dados Pessoais — LGPD Lei nº 13.709/2018 · Resolução CFO nº 198/2019',
+    'Tratamento de Dados Pessoais — LGPD Lei nº 13.709/2018 · Lei nº 13.787/2018',
     105, y, { align: 'center' }
   )
   y += 10
@@ -96,8 +96,8 @@ export function gerarPdfTermoLGPD(dados: DadosTermoLGPD): void {
     `${dados.pacienteCpf}, autorizo a ${clinica} a coletar, armazenar, tratar e utilizar ` +
     `os meus dados pessoais e dados sensíveis de saúde, estritamente para as finalidades ` +
     `abaixo descritas, em conformidade com a Lei Geral de Proteção de Dados Pessoais ` +
-    `(LGPD — Lei nº 13.709, de 14 de agosto de 2018) e com a Resolução do Conselho Federal ` +
-    `de Odontologia nº 198/2019.`
+    `(LGPD — Lei nº 13.709, de 14 de agosto de 2018) e com as normas aplicáveis ao prontuário ` +
+    `odontológico (Lei nº 13.787/2018 e Resolução CFO nº 91/2009).`
 
   const linhasPrincipal = doc.splitTextToSize(textoPrincipal, lineWidth)
   doc.text(linhasPrincipal, marginLeft, y)
@@ -147,7 +147,7 @@ export function gerarPdfTermoLGPD(dados: DadosTermoLGPD): void {
   // ─── RETENÇÃO ──────────────────────────────────────────────────────────────
   const textoRetencao =
     `Os dados pessoais e prontuários serão mantidos pelo prazo mínimo de 20 (vinte) anos, ` +
-    `conforme determinado pela Resolução CFO nº 198/2019, podendo ser conservados por prazo ` +
+    `conforme previsto na Lei Federal nº 13.787/2018 (art. 6º), podendo ser conservados por prazo ` +
     `superior em caso de obrigação legal ou exercício regular de direito.`
 
   const linhasRetencao = doc.splitTextToSize(textoRetencao, lineWidth)
@@ -212,11 +212,11 @@ export function gerarPdfTermoLGPD(dados: DadosTermoLGPD): void {
     105, 282, { align: 'center' }
   )
   doc.text(
-    'Este termo é parte integrante do prontuário clínico do paciente conforme Resolução CFO nº 198/2019.',
+    'Este termo é parte integrante do prontuário clínico do paciente (Resolução CFO nº 91/2009 e Lei nº 13.787/2018).',
     105, 287, { align: 'center' }
   )
   doc.text(
-    'LGPD — Lei nº 13.709/2018 · CFO Res. 198/2019 · Autenticidade verificável pela clínica emissora.',
+    'LGPD — Lei nº 13.709/2018 · Lei nº 13.787/2018 · Autenticidade verificável pela clínica emissora.',
     105, 292, { align: 'center' }
   )
 

@@ -27,20 +27,15 @@ SELECT
 WHERE NOT EXISTS (
     SELECT 1 FROM private.secrets WHERE key = 'cpf_hash_key'
 );
-
-
 -- ============================================================
 -- SEÇÃO 2 — Nova coluna cpf_mascarado em pacientes
 -- ============================================================
 ALTER TABLE public.pacientes
     ADD COLUMN IF NOT EXISTS cpf_mascarado TEXT;
-
 COMMENT ON COLUMN public.pacientes.cpf_mascarado IS
     'CPF parcialmente mascarado no formato ***.NNN.NNN-** para exibição segura na UI. '
     'Derivado do cpf_norm pelo trigger trg_encrypt_cpf. Zerado na anonimização. '
     'Base legal: LGPD art. 46 — minimização de dados exibidos.';
-
-
 -- ============================================================
 -- SEÇÃO 3 — Função auxiliar de mascaramento (SECURITY DEFINER)
 -- Entrada: CPF normalizado (11 dígitos)
@@ -58,12 +53,9 @@ AS $$
         substring(p_cpf_norm FROM 4 FOR 3) || '.' ||
         substring(p_cpf_norm FROM 7 FOR 3) || '-**'
 $$;
-
 COMMENT ON FUNCTION private.mascarar_cpf(TEXT) IS
     'Retorna CPF mascarado no formato ***.NNN.NNN-** a partir do CPF normalizado (11 dígitos). '
     'Uso interno — schema private, não exposto via PostgREST.';
-
-
 -- ============================================================
 -- SEÇÃO 4 — Atualizar fn_encrypt_cpf para HMAC-SHA256
 -- ============================================================
@@ -123,12 +115,10 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
 COMMENT ON FUNCTION public.fn_encrypt_cpf() IS
     'Trigger BEFORE INSERT OR UPDATE que processa cpf_raw → '
     'cpf_hash (HMAC-SHA256 hex), cpf_mascarado (***.NNN.NNN-**) e cpf_encrypted (AES-256), '
     'zerando cpf_raw antes da persistência. Requer cpf_hash_key e cpf_key em private.secrets.';
-
 -- Recria o trigger (mantém nome existente)
 DROP TRIGGER IF EXISTS trg_encrypt_cpf ON public.pacientes;
 CREATE TRIGGER trg_encrypt_cpf
@@ -136,8 +126,6 @@ CREATE TRIGGER trg_encrypt_cpf
     ON public.pacientes
     FOR EACH ROW
     EXECUTE FUNCTION public.fn_encrypt_cpf();
-
-
 -- ============================================================
 -- SEÇÃO 5 — Recalcular cpf_hash e cpf_mascarado dos existentes
 -- Desliga trigger de auditoria antes, religa depois.
@@ -189,8 +177,6 @@ BEGIN
     RESET session_replication_role;
 END;
 $$;
-
-
 -- ============================================================
 -- SEÇÃO 6 — Atualizar anonimizar_paciente para zerar cpf_mascarado
 -- ============================================================
@@ -325,14 +311,11 @@ BEGIN
     RETURN v_resultado;
 END;
 $$;
-
 COMMENT ON FUNCTION public.anonimizar_paciente(UUID, TEXT) IS
     'Anonimiza todos os dados identificáveis de um paciente (LGPD art. 18, VI). '
     'Zera cpf_hash, cpf_encrypted, cpf_mascarado e todos os campos PII. '
     'Log de auditoria NÃO contém nome_anterior nem CPF. '
     'Acesso restrito a is_admin().';
-
-
 -- ============================================================
 -- SEÇÃO 7 — Revogar cpf_to_hash de anon, authenticated e PUBLIC
 -- A função é chamada apenas server-side (service_role).
@@ -340,12 +323,10 @@ COMMENT ON FUNCTION public.anonimizar_paciente(UUID, TEXT) IS
 REVOKE ALL ON FUNCTION public.cpf_to_hash(TEXT) FROM PUBLIC, anon, authenticated;
 -- Regarantir apenas para service_role e postgres
 GRANT EXECUTE ON FUNCTION public.cpf_to_hash(TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.cpf_to_hash(TEXT) IS
     'Retorna o HMAC-SHA256 (hex) de um CPF normalizado usando cpf_hash_key. '
     'ACESSO REVOGADO de anon e authenticated — usar apenas via service_role no servidor. '
     'Para busca: WHERE cpf_hash = public.cpf_to_hash($1).';
-
 -- Atualiza cpf_to_hash para usar HMAC (substitui SHA-256 puro)
 -- Mantém SECURITY DEFINER e search_path vazio
 CREATE OR REPLACE FUNCTION public.cpf_to_hash(p_cpf TEXT)
@@ -373,12 +354,9 @@ BEGIN
     RETURN encode(extensions.hmac(v_norm, v_key, 'sha256'), 'hex');
 END;
 $$;
-
 -- Reaplica revogação após recreate — inclui PUBLIC para revogar herança
 REVOKE ALL ON FUNCTION public.cpf_to_hash(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cpf_to_hash(TEXT) TO service_role;
-
-
 -- ============================================================
 -- SEÇÃO 8 — Atualiza seed para incluir cpf_mascarado
 -- (Atualiza os pacientes do seed que têm cpf_hash calculado
@@ -391,7 +369,6 @@ GRANT EXECUTE ON FUNCTION public.cpf_to_hash(TEXT) TO service_role;
 CREATE INDEX IF NOT EXISTS idx_pacientes_cpf_mascarado
     ON public.pacientes (clinica_id, cpf_mascarado)
     WHERE cpf_mascarado IS NOT NULL;
-
 COMMENT ON INDEX public.idx_pacientes_cpf_mascarado IS
     'Índice auxiliar para filtros por CPF mascarado na UI. '
     'Não substitui idx_pacientes_cpf_hash para buscas de duplicidade.';

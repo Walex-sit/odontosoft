@@ -1240,6 +1240,45 @@ export interface Database {
         Args: Record<string, never>
         Returns: string
       }
+      get_pacientes_resumo_financeiro: {
+        Args: {
+          p_clinica_id: string
+        }
+        Returns: {
+          id: string
+          nome: string
+          created_at: string
+        }[]
+      }
+      get_agendamentos_resumo_financeiro: {
+        Args: {
+          p_clinica_id: string
+          p_data_consulta: string
+        }
+        Returns: {
+          id: string
+          hora_consulta: string
+          procedimento: string | null
+          status: string
+          paciente_id: string | null
+        }[]
+      }
+      get_procedimentos_realizados_clinicos: {
+        Args: {
+          p_clinica_id?: string | null
+        }
+        Returns: {
+          id: string
+          clinica_id: string
+          paciente_id: string
+          dentista_id: string
+          procedimento_id: string | null
+          valor_cobrado: number | null
+          comissao_gerada: number | null
+          data_realizacao: string
+          created_at: string
+        }[]
+      }
       get_my_role: {
         Args: Record<string, never>
         Returns: string

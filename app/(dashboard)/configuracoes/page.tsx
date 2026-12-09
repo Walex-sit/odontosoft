@@ -7,7 +7,6 @@ import {
   Clock, Lock, ExternalLink, RefreshCw, Download, Upload, X, Camera, CreditCard, Sparkles, Check,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import ManageRolePermissionsModal, { Role } from '@/app/components/ManageRolePermissionsModal'
 import CreateUserModal from '@/app/components/CreateUserModal'
 import EditUserModal from '@/app/components/EditUserModal'
 import { fetchTeamMembers, deleteUserAccount } from '@/app/actions/users'
@@ -74,7 +73,10 @@ function MetricCard({
 
 export default function ConfiguracoesPage() {
   const { profile, session, isSuperAdmin, isLifetime } = useAuth()
-  const { clinica: ctxClinica, refreshClinica } = useClinica()
+  const { clinica: ctxClinica, isSuperAdminContext, refreshClinica } = useClinica()
+  const effectiveClinicaId = isSuperAdmin
+    ? (isSuperAdminContext ? ctxClinica?.id ?? null : null)
+    : (profile?.clinica_id ?? null)
   const [activeTab, setActiveTab] = useState<'perfil' | 'usuarios' | 'assinatura' | 'comissoes' | 'seguranca'>('perfil')
   const [salvando, setSalvando] = useState(false)
 
@@ -111,10 +113,6 @@ export default function ConfiguracoesPage() {
   const [isUploadingLogo, setIsUploadingLogo] = useState(false)
   const logoInputRef = useRef<HTMLInputElement>(null)
 
-  // Estados para o Modal de Permissões
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  const [selectedRole, setSelectedRole] = useState<Role | null>(null)
-  const [selectedRoleName, setSelectedRoleName] = useState('')
 
   // Estados para Membros da Equipe
   const [isCreateUserModalOpen, setIsCreateUserModalOpen] = useState(false)
@@ -138,7 +136,7 @@ export default function ConfiguracoesPage() {
   // ─── Loaders ──────────────────────────────────────────────────────────────
 
   const loadClinicaSettings = async () => {
-    const targetClinicaId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    const targetClinicaId = effectiveClinicaId
     if (!targetClinicaId) {
       setClinicaId(null)
       setIsLoadingPerfil(false)
@@ -171,7 +169,7 @@ export default function ConfiguracoesPage() {
   }
 
   const loadBillingData = async () => {
-    const targetClinicaId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    const targetClinicaId = effectiveClinicaId
 
     // Regra 4: Não executa consultas de assinatura se usuário não possuir clínica vinculada
     // ou se Super Admin não tiver clínica selecionada no contexto
@@ -241,19 +239,19 @@ export default function ConfiguracoesPage() {
 
   // Carrega configurações da clínica ao montar ou quando a clínica do contexto for resolvida
   useEffect(() => {
-    const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+    const targetId = effectiveClinicaId
     if (targetId) {
       loadClinicaSettings()
     } else {
       setIsLoadingPerfil(false)
     }
-  }, [profile?.clinica_id, isSuperAdmin, ctxClinica?.id])
+  }, [effectiveClinicaId])
 
   useEffect(() => {
     if (activeTab === 'usuarios') {
       loadTeamMembers()
     } else if (activeTab === 'assinatura') {
-      const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+      const targetId = effectiveClinicaId
       if (targetId) {
         loadBillingData()
       } else {
@@ -265,7 +263,7 @@ export default function ConfiguracoesPage() {
     } else if (activeTab === 'seguranca') {
       loadSecurityData(filtroAction)
     }
-  }, [activeTab, profile?.clinica_id, isSuperAdmin, ctxClinica?.id])
+  }, [activeTab, effectiveClinicaId])
 
   useEffect(() => {
     if (activeTab === 'seguranca') loadSecurityData(filtroAction)
@@ -284,7 +282,7 @@ export default function ConfiguracoesPage() {
     }
     setIsChangingPlan(novoPlano)
     try {
-      const targetId = profile?.clinica_id || (isSuperAdmin ? ctxClinica?.id : null)
+      const targetId = effectiveClinicaId
       const res = await upgradeOrChangePlan(novoPlano, targetId || undefined)
       if (res.success) {
         toast.success(res.message)
@@ -493,7 +491,7 @@ export default function ConfiguracoesPage() {
                 <Loader2 className="h-8 w-8 text-[var(--primary)] animate-spin mb-3" />
                 <p className="text-sm text-[var(--text-muted)] font-semibold">Carregando dados da clínica...</p>
               </div>
-            ) : isSuperAdmin && !ctxClinica?.id ? (
+            ) : isSuperAdmin && !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)] flex items-center justify-center mb-4">
                   <Building2 className="h-6 w-6" />
@@ -511,7 +509,7 @@ export default function ConfiguracoesPage() {
                   <ExternalLink className="h-3.5 w-3.5" /> Ir para Gestão de Clínicas
                 </Link>
               </div>
-            ) : !profile?.clinica_id ? (
+            ) : !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
                   <AlertTriangle className="h-6 w-6" />
@@ -729,18 +727,22 @@ export default function ConfiguracoesPage() {
         {/* ABA 2: USUÁRIOS E PERMISSÕES */}
         {activeTab === 'usuarios' && (
           <div className="bg-[var(--bg-surface)] p-8 rounded-[32px] border border-[var(--border)]  shadow-sm space-y-6">
-            <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
               <div>
                 <h3 className="text-lg font-bold text-[var(--text-primary)]">Perfis de Acesso (RBAC)</h3>
-                <p className="text-sm text-[var(--text-muted)] mt-0.5">Gerencie os papeis configurados no seu OdontoSoft</p>
+                <p className="text-sm text-[var(--text-muted)] mt-0.5">Papéis padrão configurados e aplicados pelo OdontoSoft</p>
               </div>
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[var(--bg-base)] border border-[var(--border)] text-[var(--text-secondary)]">
+                Perfis padrão do sistema
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[var(--primary-subtle)] border border-[var(--primary)]/30 text-xs text-[var(--text-secondary)]">
+              A personalização avançada de permissões por perfil está temporariamente desabilitada nesta versão. O controle de acesso é aplicado automaticamente pelos perfis padrão de segurança no servidor e nas rotas.
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div
-                onClick={() => { setSelectedRole('admin'); setSelectedRoleName('Administrador'); setIsModalOpen(true); }}
-                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
-              >
+              <div className="p-5 border border-[var(--border)] rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4">
                 <div className="p-3 bg-[var(--primary-subtle)] text-[var(--primary)] rounded-xl">
                   <ShieldCheck className="h-6 w-6" />
                 </div>
@@ -750,10 +752,7 @@ export default function ConfiguracoesPage() {
                 </div>
               </div>
 
-              <div
-                onClick={() => { setSelectedRole('dentista'); setSelectedRoleName('Dentista / Odontólogo'); setIsModalOpen(true); }}
-                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
-              >
+              <div className="p-5 border border-[var(--border)] rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4">
                 <div className="p-3 bg-green-100 text-green-700 rounded-xl">
                   <Users className="h-6 w-6" />
                 </div>
@@ -763,10 +762,7 @@ export default function ConfiguracoesPage() {
                 </div>
               </div>
 
-              <div
-                onClick={() => { setSelectedRole('recepcao'); setSelectedRoleName('Recepção'); setIsModalOpen(true); }}
-                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
-              >
+              <div className="p-5 border border-[var(--border)] rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4">
                 <div className="p-3 bg-amber-100 text-amber-700 rounded-xl">
                   <Sliders className="h-6 w-6" />
                 </div>
@@ -776,10 +772,7 @@ export default function ConfiguracoesPage() {
                 </div>
               </div>
 
-              <div
-                onClick={() => { setSelectedRole('financeiro'); setSelectedRoleName('Financeiro'); setIsModalOpen(true); }}
-                className="p-5 border border-[var(--border)]  rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4 cursor-pointer hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:shadow-md transition-all"
-              >
+              <div className="p-5 border border-[var(--border)] rounded-2xl bg-[var(--bg-base)] dark:bg-[var(--bg-base)] flex items-start gap-4">
                 <div className="p-3 bg-[var(--primary-subtle)] text-[var(--primary)] rounded-xl">
                   <Building2 className="h-6 w-6" />
                 </div>
@@ -994,7 +987,7 @@ export default function ConfiguracoesPage() {
                       <p className="text-xl font-extrabold text-[var(--success)] mt-1 flex items-center gap-1.5">
                         <CheckCircle2 className="h-5 w-5 text-[var(--success)]" /> Ativo
                       </p>
-                      <p className="text-xs text-[var(--text-secondary)] mt-1">LGPD & CFO Compliant</p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">Apoio à conformidade LGPD e boas práticas CFO</p>
                     </div>
                   </div>
                 </div>
@@ -1248,7 +1241,7 @@ export default function ConfiguracoesPage() {
                   </div>
                 </div>
               </>
-            ) : isSuperAdmin && !ctxClinica?.id ? (
+            ) : isSuperAdmin && !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--primary-subtle)] text-[var(--primary)] flex items-center justify-center mb-4">
                   <Building2 className="h-6 w-6" />
@@ -1266,7 +1259,7 @@ export default function ConfiguracoesPage() {
                   <ExternalLink className="h-3.5 w-3.5" /> Ir para Gestão de Clínicas
                 </Link>
               </div>
-            ) : !profile?.clinica_id ? (
+            ) : !effectiveClinicaId ? (
               <div className="p-12 rounded-[32px] border border-dashed border-[var(--border)]  bg-[var(--bg-surface)] text-center shadow-xs">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
                   <AlertTriangle className="h-6 w-6" />
@@ -1475,9 +1468,39 @@ export default function ConfiguracoesPage() {
                     <option value="login">Login</option>
                     <option value="logout">Logout</option>
                   </select>
-                  {/* Botão exportar (UI) */}
+                  {/* Botão exportar CSV */}
                   <button
-                    onClick={() => toast.info('Exportação CSV em breve!')}
+                    onClick={() => {
+                      if (!auditLogs || auditLogs.length === 0) {
+                        toast.error('Nenhum log disponível para exportar.')
+                        return
+                      }
+                      const escapeCsv = (val: unknown) => {
+                        const str = String(val ?? '')
+                        return `"${str.replace(/"/g, '""')}"`
+                      }
+                      const header = ['Data', 'Ação', 'Entidade', 'Usuário', 'Detalhes'].join(',')
+                      const rows = auditLogs.map((log: any) =>
+                        [
+                          escapeCsv(log.created_at ? new Date(log.created_at).toLocaleString('pt-BR') : ''),
+                          escapeCsv(log.action || ''),
+                          escapeCsv(log.entity_type || ''),
+                          escapeCsv(log.user_name || log.user_id || ''),
+                          escapeCsv(typeof log.details === 'string' ? log.details : JSON.stringify(log.details ?? '')),
+                        ].join(',')
+                      )
+                      const csvContent = '\uFEFF' + [header, ...rows].join('\n')
+                      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+                      document.body.appendChild(a)
+                      a.click()
+                      document.body.removeChild(a)
+                      URL.revokeObjectURL(url)
+                      toast.success('Logs exportados em CSV com sucesso!')
+                    }}
                     className="flex items-center gap-1.5 px-3 py-2 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border border-[var(--border)]  rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] transition-all"
                   >
                     <Download className="h-3.5 w-3.5" /> CSV
@@ -1575,22 +1598,18 @@ export default function ConfiguracoesPage() {
       </main>
 
       {/* Modais */}
-      <ManageRolePermissionsModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        role={selectedRole}
-        roleName={selectedRoleName}
-      />
       <CreateUserModal
         isOpen={isCreateUserModalOpen}
         onClose={() => setIsCreateUserModalOpen(false)}
         onSuccess={loadTeamMembers}
+        currentUserRole={profile?.role}
       />
       <EditUserModal
         isOpen={isEditUserModalOpen}
         onClose={() => { setIsEditUserModalOpen(false); setEditingUser(null) }}
         onSuccess={loadTeamMembers}
         user={editingUser}
+        currentUserRole={profile?.role}
       />
       <CommissionModal
         isOpen={isCommissionModalOpen}

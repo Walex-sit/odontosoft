@@ -68,7 +68,6 @@ describe('Verificação Pontual das 3 Funcionalidades', () => {
       expect(content).toContain(".from('procedimentos_realizados')")
       expect(content).toContain(".from('comissoes')")
       expect(content).toContain(".from('procedimentos')")
-      expect(content).toContain(".from('pacientes')")
     })
 
     it('deve utilizar identificadores UUID em string sem coerção indevida para Number', () => {

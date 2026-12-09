@@ -16,7 +16,6 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ── 1. Atualização do Trigger de Auditoria (private.fn_audit_trigger) ──────────
 CREATE OR REPLACE FUNCTION private.fn_audit_trigger()
 RETURNS TRIGGER
@@ -246,18 +245,13 @@ BEGIN
     END IF;
 END;
 $$;
-
 COMMENT ON FUNCTION private.fn_audit_trigger() IS
     'Trigger de auditoria LGPD. Para pacientes e prontuarios/evolucao: grava SOMENTE IDs e metadados '
     'de rastreabilidade, sem qualquer conteúdo clínico ou dado pessoal identificável.';
-
 REVOKE ALL ON FUNCTION private.fn_audit_trigger() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.fn_audit_trigger() TO service_role;
-
-
 -- ── 2. Atualização de stripe_should_activate_on_invoice ────────────────────────
 DROP FUNCTION IF EXISTS public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ);
-
 CREATE OR REPLACE FUNCTION public.stripe_should_activate_on_invoice(
   p_subscription_id      TEXT,
   p_customer_id          TEXT,
@@ -368,15 +362,11 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   TO service_role;
-
 COMMENT ON FUNCTION public.stripe_should_activate_on_invoice IS
   'Valida se fatura pode reativar clínica cancelada. Exige comprovação temporal real de subscription.created '
   'posterior a cancelamento_em. Sem fallbacks sem timestamp.';
-
 COMMIT;
-

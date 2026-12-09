@@ -23,6 +23,7 @@ import {
 import NovoAgendamentoModal from '../../components/NovoAgendamentoModal'
 import DetalhesAgendamentoModal from '../../components/DetalhesAgendamentoModal'
 import LembreteModal from '../../components/LembreteModal'
+import DisponibilidadeModal from '../../components/DisponibilidadeModal'
 import { AGENDA_STATUS } from '@/app/lib/agenda-status'
 import { ListSkeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -335,6 +336,7 @@ export default function Agenda() {
   // Modais
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false)
   const [isDetalhesModalOpen, setIsDetalhesModalOpen] = useState(false)
+  const [isDisponibilidadeOpen, setIsDisponibilidadeOpen] = useState(false)
   const [initialDate, setInitialDate] = useState('')
   const [initialTime, setInitialTime] = useState('')
   const [agendamentoSelecionado, setAgendamentoSelecionado] = useState<any>(null)
@@ -568,6 +570,13 @@ export default function Agenda() {
               </select>
             </div>
           )}
+
+          <button
+            onClick={() => setIsDisponibilidadeOpen(true)}
+            className="flex items-center gap-1.5 bg-[var(--bg-base)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border)] rounded-2xl px-3.5 py-2 text-xs font-bold transition-all active:scale-95"
+          >
+            <Clock size={14} /> Disponibilidade
+          </button>
 
           <button
             onClick={() => abrirNovoAgendamento()}
@@ -1042,6 +1051,14 @@ export default function Agenda() {
         isOpen={!!lembreteAgendamento}
         onClose={() => setLembreteAgendamento(null)}
         agendamento={lembreteAgendamento}
+      />
+
+      <DisponibilidadeModal
+        isOpen={isDisponibilidadeOpen}
+        onClose={() => setIsDisponibilidadeOpen(false)}
+        dentistas={dentistas}
+        currentUserId={profile?.id}
+        currentUserRole={profile?.role}
       />
     </div>
   )

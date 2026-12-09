@@ -48,7 +48,6 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
-
 DROP TRIGGER IF EXISTS tr_protect_user_profiles_privileges ON public.user_profiles;
 CREATE TRIGGER tr_protect_user_profiles_privileges
     BEFORE UPDATE ON public.user_profiles

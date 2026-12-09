@@ -201,3 +201,38 @@ export function formatPlanPriceBRL(value: number): string {
     maximumFractionDigits: 2,
   }).format(value)
 }
+
+export interface ResolvedClinicPlan {
+  id: 'trial' | PaidPlanId
+  nome: string
+  limiteProfissionais: number | null
+  limitePacientes: number | null
+}
+
+export function resolveClinicPlan(rawPlano?: string | null): ResolvedClinicPlan {
+  const normalized = (rawPlano || 'trial').toLowerCase().trim()
+  if (normalized === 'trial' || normalized === 'teste' || normalized === 'free') {
+    return {
+      id: 'trial',
+      nome: TRIAL_PLAN.nome,
+      limiteProfissionais: 1,
+      limitePacientes: 100,
+    }
+  }
+  if (normalized === 'basico' || normalized === 'essencial') {
+    const max = PLANOS_SAAS_CATALOG.essencial.maxDentistas
+    return {
+      id: 'essencial',
+      nome: PLANOS_SAAS_CATALOG.essencial.nome,
+      limiteProfissionais: typeof max === 'number' ? max : null,
+      limitePacientes: 500,
+    }
+  }
+  const max = PLANOS_SAAS_CATALOG.premium.maxDentistas
+  return {
+    id: 'premium',
+    nome: PLANOS_SAAS_CATALOG.premium.nome,
+    limiteProfissionais: typeof max === 'number' ? max : null,
+    limitePacientes: null,
+  }
+}

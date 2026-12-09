@@ -10,7 +10,6 @@ import CommissionModal from '@/app/components/CommissionModal'
 
 interface Procedimento {
   id: string
-  paciente: string
   descricao: string
   data: string
   valor: number
@@ -62,7 +61,7 @@ export default function ComissoesPage() {
         // 2. Busca histórico de procedimentos realizados na clínica
         let procsRealizadosQuery = supabase
           .from('procedimentos_realizados')
-          .select('id, clinica_id, paciente_id, dentista_id, procedimento_id, data_realizacao, valor_cobrado, comissao_gerada')
+          .select('id, clinica_id, dentista_id, procedimento_id, data_realizacao, valor_cobrado, comissao_gerada')
           .order('data_realizacao', { ascending: false })
 
         if (clinicaId) {
@@ -78,18 +77,16 @@ export default function ComissoesPage() {
           regrasComissaoQuery = regrasComissaoQuery.eq('clinica_id', clinicaId)
         }
 
-        const [dentistasRes, procsRes, procsDefRes, pacientesRes, regrasRes] = await Promise.all([
+        const [dentistasRes, procsRes, procsDefRes, regrasRes] = await Promise.all([
           dentistasQuery,
           procsRealizadosQuery,
           supabase.from('procedimentos').select('id, nome, valor_padrao'),
-          supabase.from('pacientes').select('id, nome'),
           regrasComissaoQuery,
         ])
 
         const dentistasData = (dentistasRes.data || []) as any[]
         const procsRealizadosData = (procsRes.data || []) as any[]
         const procsDefMap = new Map((procsDefRes.data || []).map((p: any) => [p.id, p.nome]))
-        const pacMap = new Map((pacientesRes.data || []).map((p: any) => [p.id, p.nome]))
         const regrasList = (regrasRes.data || []) as any[]
 
         const dentistasMapeados: Dentista[] = dentistasData.map((dent: any) => {
@@ -110,7 +107,6 @@ export default function ComissoesPage() {
 
             return {
               id: pr.id,
-              paciente: (pr.paciente_id && pacMap.get(pr.paciente_id)) || 'Paciente',
               descricao: (pr.procedimento_id && procsDefMap.get(pr.procedimento_id)) || 'Procedimento',
               data: pr.data_realizacao ? new Date(pr.data_realizacao).toLocaleDateString('pt-BR') : '—',
               valor,
@@ -145,7 +141,7 @@ export default function ComissoesPage() {
   const filtrado = allProcs.filter(p => {
     const matchD = selectedDentista === 'todos' || p.dentistaId === selectedDentista
     const matchS = filtroStatus === 'todos' || p.status === filtroStatus
-    const matchB = p.paciente.toLowerCase().includes(busca.toLowerCase()) || p.descricao.toLowerCase().includes(busca.toLowerCase())
+    const matchB = p.descricao.toLowerCase().includes(busca.toLowerCase())
     return matchD && matchS && matchB
   })
 
@@ -245,7 +241,7 @@ export default function ComissoesPage() {
         <div className="bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)]  p-4 shadow-sm flex flex-wrap gap-3 items-center">
           <div className="flex items-center gap-2 bg-[var(--bg-base)] dark:bg-[var(--bg-surface)] rounded-xl px-3 py-2 flex-1 min-w-48">
             <Search className="h-4 w-4 text-[var(--text-muted)]" />
-            <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por paciente ou procedimento..." className="bg-transparent outline-none text-sm text-[var(--text-secondary)] w-full font-medium" />
+            <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por procedimento..." className="bg-transparent outline-none text-sm text-[var(--text-secondary)] w-full font-medium" />
           </div>
           <select
             value={selectedDentista}
@@ -268,7 +264,7 @@ export default function ComissoesPage() {
             <table className="w-full text-sm">
               <thead className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] border-b border-[var(--border)] ">
                 <tr>
-                  {['Paciente', 'Procedimento', 'Dentista', 'Data', 'Valor Proc.', 'Comissão (%)', 'Valor Comissão', 'Status'].map(h => (
+                  {['Procedimento', 'Dentista', 'Data', 'Valor Proc.', 'Comissão (%)', 'Valor Comissão', 'Status'].map(h => (
                     <th key={h} className="px-5 py-3.5 text-left text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -276,7 +272,6 @@ export default function ComissoesPage() {
               <tbody className="divide-y divide-[var(--border)] ">
                 {filtrado.map(p => (
                   <tr key={p.id} className="hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] dark:bg-[var(--bg-base)] transition-colors">
-                    <td className="px-5 py-3.5 font-bold text-[var(--text-primary)]">{p.paciente}</td>
                     <td className="px-5 py-3.5 text-[var(--text-secondary)]">{p.descricao}</td>
                     <td className="px-5 py-3.5 text-[var(--text-secondary)]">{p.dentistaNome}</td>
                     <td className="px-5 py-3.5 text-[var(--text-muted)]">{p.data}</td>
@@ -289,7 +284,7 @@ export default function ComissoesPage() {
                   </tr>
                 ))}
                 {filtrado.length === 0 && !loading && (
-                  <tr><td colSpan={8} className="px-5 py-10 text-center text-[var(--text-muted)] font-semibold">Nenhum registro encontrado.</td></tr>
+                  <tr><td colSpan={7} className="px-5 py-10 text-center text-[var(--text-muted)] font-semibold">Nenhum registro encontrado.</td></tr>
                 )}
               </tbody>
             </table>

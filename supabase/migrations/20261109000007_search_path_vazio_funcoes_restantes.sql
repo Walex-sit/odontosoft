@@ -17,7 +17,6 @@ BEGIN
     RETURN NULL;
 END;
 $function$;
-
 -- 2. bloquear_delete_prontuario
 CREATE OR REPLACE FUNCTION public.bloquear_delete_prontuario()
 RETURNS trigger
@@ -31,7 +30,6 @@ BEGIN
     RETURN NULL;
 END;
 $function$;
-
 -- 3. bloquear_update_prontuario_finalizado
 CREATE OR REPLACE FUNCTION public.bloquear_update_prontuario_finalizado()
 RETURNS trigger
@@ -47,7 +45,6 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
-
 -- 4. set_clinica_id
 CREATE OR REPLACE FUNCTION public.set_clinica_id()
 RETURNS trigger
@@ -68,7 +65,6 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
-
 -- 5. protect_clinica_billing_fields
 CREATE OR REPLACE FUNCTION public.protect_clinica_billing_fields()
 RETURNS trigger
@@ -119,7 +115,6 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
-
 -- 6. handle_new_user
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger
@@ -156,7 +151,6 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
-
 -- 7. registrar_revogacao_consentimento
 CREATE OR REPLACE FUNCTION public.registrar_revogacao_consentimento(
     p_paciente_consentimento_id UUID
@@ -200,7 +194,6 @@ BEGIN
     );
 END;
 $$;
-
 -- 8. criar_adendo_prontuario
 CREATE OR REPLACE FUNCTION public.criar_adendo_prontuario(
     p_prontuario_origem_id UUID,
@@ -281,7 +274,6 @@ BEGIN
     RETURN v_novo_id;
 END;
 $function$;
-
 -- 9. cpf_encrypt
 CREATE OR REPLACE FUNCTION public.cpf_encrypt(p_cpf TEXT)
 RETURNS TEXT
@@ -308,7 +300,6 @@ BEGIN
     RETURN extensions.pgp_sym_encrypt(v_cpf_norm, v_key);
 END;
 $function$;
-
 -- 10. cpf_decrypt
 CREATE OR REPLACE FUNCTION public.cpf_decrypt(p_cpf_encrypted TEXT)
 RETURNS TEXT
@@ -334,4 +325,3 @@ BEGIN
     RETURN extensions.pgp_sym_decrypt(p_cpf_encrypted::bytea, v_key);
 END;
 $function$;
-

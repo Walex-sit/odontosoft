@@ -96,25 +96,28 @@ vi.mock('@/app/lib/supabase/server', () => ({
   createServerClient: async () => mockSupabaseClient,
 }))
 
+const mockAuthContext = {
+  user: { id: 'user-admin-1', email: 'admin@clinica.test' },
+  profile: {
+    id: 'user-admin-1',
+    nome: 'Admin Clínica',
+    role: 'admin_clinica',
+    clinica_id: 'clinica-1',
+    is_lifetime: false,
+  },
+  clinica: {
+    id: 'clinica-1',
+    nome: 'Clínica Teste',
+    status_assinatura: 'ativo',
+    trial_ends_at: null,
+    ativo: true,
+  },
+  supabase: mockSupabaseClient,
+}
+
 vi.mock('@/app/lib/auth-guards', () => ({
-  requireActiveClinic: async () => ({
-    user: { id: 'user-admin-1', email: 'admin@clinica.test' },
-    profile: {
-      id: 'user-admin-1',
-      nome: 'Admin Clínica',
-      role: 'admin_clinica',
-      clinica_id: 'clinica-1',
-      is_lifetime: false,
-    },
-    clinica: {
-      id: 'clinica-1',
-      nome: 'Clínica Teste',
-      status_assinatura: 'ativo',
-      trial_ends_at: null,
-      ativo: true,
-    },
-    supabase: mockSupabaseClient,
-  }),
+  requireActiveClinic: async () => mockAuthContext,
+  checkServerAuth: async () => mockAuthContext,
 }))
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -289,7 +292,14 @@ describe('Consistência Dashboard KPI × Módulo Financeiro — mesmo mês, mesm
 
     mockState.agendamentos = []
     mockState.pacientes = []
-    mockState.user_profiles = []
+    mockState.user_profiles = [
+      {
+        id: 'user-admin-1',
+        nome: 'Admin Clínica',
+        role: 'admin_clinica',
+        clinica_id: 'clinica-1',
+      },
+    ]
   })
 
   it('fetchDashboardKpis e fetchLancamentosFinanceiros (este_mes) retornam o mesmo total de receita', async () => {

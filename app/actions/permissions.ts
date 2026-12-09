@@ -12,7 +12,6 @@
  */
 
 import { createServerClient } from '@/app/lib/supabase/server'
-import type { Json } from '@/app/lib/database.types'
 
 interface RolePermissions {
   agenda: boolean
@@ -73,46 +72,11 @@ export async function getRolePermissions(
 }
 
 export async function updateRolePermissions(
-  roleName: string,
-  permissions: RolePermissions
+  _roleName: string,
+  _permissions: RolePermissions
 ): Promise<{ success: boolean; error?: string }> {
-  try {
-    const supabase = await createServerClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return { success: false, error: 'Não autorizado.' }
-    }
-
-    // Apenas admin pode alterar permissões de roles
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single()
-
-    if (!profile || (profile.role !== 'admin' && profile.role !== 'admin_clinica')) {
-      return { success: false, error: 'Apenas administradores podem atualizar permissões.' }
-    }
-
-    const { error } = await supabase
-      .from('roles')
-      .upsert(
-        {
-          role_name: roleName,
-          permissions: permissions as unknown as Json,
-        },
-        { onConflict: 'role_name' }
-      )
-
-    if (error) {
-      console.error('[permissions.updateRolePermissions] Erro:', error.message)
-      return { success: false, error: error.message }
-    }
-
-    return { success: true }
-  } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Erro geral ao atualizar permissões'
-    console.error('[permissions.updateRolePermissions] Exceção:', msg)
-    return { success: false, error: msg }
+  return {
+    success: false,
+    error: 'A edição personalizada de permissões por perfil está temporariamente desabilitada. O sistema aplica os perfis padrão de segurança.',
   }
 }

@@ -41,7 +41,6 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ── 1. Verificação de Pré-Requisitos ──────────────────────────────────────────
 DO $$
 BEGIN
@@ -61,30 +60,21 @@ BEGIN
     RAISE EXCEPTION '[OdontoSoft Reconciliação] Tipo enum public.user_role não encontrado. Abortando.';
   END IF;
 END $$;
-
-
 -- ── 2. Colunas de Rastreabilidade Concorrente na Tabela Clinicas ───────────────
 ALTER TABLE public.clinicas
   ADD COLUMN IF NOT EXISTS stripe_last_event_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS stripe_subscription_created TIMESTAMPTZ;
-
 COMMENT ON COLUMN public.clinicas.stripe_last_event_at IS
   'Timestamp do evento Stripe mais recente aplicado com sucesso na assinatura atual.';
-
 COMMENT ON COLUMN public.clinicas.stripe_subscription_created IS
   'Timestamp de criação real da assinatura Stripe ativa (subscription.created). Comprova legitimidade pós-cancelamento.';
-
-
 -- ── 3. Limpeza de Sobrecargas Antigas / Obsoletas ──────────────────────────────
 -- Remove a sobrecarga legada de 4 parâmetros de stripe_should_activate_on_invoice
 DROP FUNCTION IF EXISTS public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ);
 DROP FUNCTION IF EXISTS public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ);
-
 -- Remove a sobrecarga legada de 6 parâmetros de provisionar_novo_tenant
 DROP FUNCTION IF EXISTS public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT);
 DROP FUNCTION IF EXISTS public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ);
-
-
 -- ── 4. RPC: stripe_complete_event (Hardened com Tratamento Seguro de Token) ───
 CREATE OR REPLACE FUNCTION public.stripe_complete_event(
   p_event_id    TEXT,
@@ -123,14 +113,10 @@ BEGIN
   RETURN v_rows > 0;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_complete_event(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_complete_event(TEXT, TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_complete_event(TEXT, TEXT) IS
   'Finaliza o processamento de um evento Stripe com sucesso, validando de forma segura a posse do claim_token.';
-
-
 -- ── 5. RPC: stripe_fail_event (Hardened com Tratamento Seguro de Token) ─────────
 CREATE OR REPLACE FUNCTION public.stripe_fail_event(
   p_event_id    TEXT,
@@ -175,14 +161,10 @@ BEGIN
   RETURN v_rows > 0;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) IS
   'Registra falha no processamento de evento Stripe, liberando claim_token com sanitização defensiva da mensagem de erro.';
-
-
 -- ── 6. RPC: stripe_apply_subscription_deleted (Cancelamento Concorrente Seguro) ─
 CREATE OR REPLACE FUNCTION public.stripe_apply_subscription_deleted(
   p_subscription_id TEXT,
@@ -241,14 +223,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_subscription_deleted(TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_subscription_deleted(TEXT, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_apply_subscription_deleted(TEXT, TIMESTAMPTZ) IS
   'Aplica cancelamento de assinatura sob SELECT FOR UPDATE, protegendo contra cancelamentos tardios de assinaturas substituídas.';
-
-
 -- ── 7. RPC: stripe_apply_invoice_payment_failed (Proteção Temporal de Inadimplência) ─
 CREATE OR REPLACE FUNCTION public.stripe_apply_invoice_payment_failed(
   p_subscription_id TEXT,
@@ -322,14 +300,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_invoice_payment_failed(TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_invoice_payment_failed(TEXT, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_apply_invoice_payment_failed(TEXT, TIMESTAMPTZ) IS
   'Marca clínica como inadimplente sob SELECT FOR UPDATE, impedindo regressão em clínicas canceladas ou por eventos antigos.';
-
-
 -- ── 8. RPC: stripe_apply_checkout_completed (Anti-Substituição e Assinatura Válida) ───
 CREATE OR REPLACE FUNCTION public.stripe_apply_checkout_completed(
   p_clinica_id           UUID,
@@ -513,14 +487,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_apply_checkout_completed(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Ativa checkout de clínica sob SELECT FOR UPDATE, exigindo assinatura Stripe válida e preservando stripe_customer_id existente.';
-
-
 -- ── 9. RPC: stripe_apply_subscription_update (Validação de Status e Unicidade) ──
 CREATE OR REPLACE FUNCTION public.stripe_apply_subscription_update(
   p_subscription_id      TEXT,
@@ -804,14 +774,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_apply_subscription_update(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Atualiza ciclo de vida da assinatura Stripe sob SELECT FOR UPDATE, validando status aceitos e unicidade no fallback por customer_id.';
-
-
 -- ── 10. RPC: stripe_apply_invoice_payment_succeeded (Validação Estrita e Unicidade) ───
 CREATE OR REPLACE FUNCTION public.stripe_apply_invoice_payment_succeeded(
   p_subscription_id      TEXT,
@@ -1065,14 +1031,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_apply_invoice_payment_succeeded(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Ativa clínica após pagamento de fatura sob SELECT FOR UPDATE, exigindo assinatura válida e rejeitando ambiguidade no customer_id.';
-
-
 -- ── 11. RPC: stripe_should_activate_on_invoice (Consulta Preliminar Informativa) ──
 CREATE OR REPLACE FUNCTION public.stripe_should_activate_on_invoice(
   p_subscription_id      TEXT,
@@ -1232,16 +1194,12 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   TO service_role;
-
 COMMENT ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Consulta preliminar estritamente informativa sem locks transacionais. A autorização definitiva e a mutação atômica são executadas exclusivamente por stripe_apply_invoice_payment_succeeded.';
-
-
 -- ── 12. RPC: provisionar_novo_tenant (Super Admin e Customer ID Estrito) ───────
 CREATE OR REPLACE FUNCTION public.provisionar_novo_tenant(
     p_user_id                UUID,
@@ -1482,11 +1440,8 @@ BEGIN
     RETURN v_clinica_id;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
-
 COMMENT ON FUNCTION public.provisionar_novo_tenant(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ) IS
   'Provisiona novo tenant B2B com bloqueio estrito de super_admin, validação de divergência e unicidade de Customer ID.';
-
 COMMIT;

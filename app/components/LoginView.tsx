@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { supabase } from '../lib/supabaseClient'
 import { useRouter } from 'next/navigation'
 import { logAuthAction } from '@/app/actions/audit'
+import { resolvePostLoginRedirectAction } from '@/app/actions/admin-global'
+import { invalidateCache } from '../lib/cache'
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import { BrandMark } from './BrandLogo'
 
@@ -36,7 +38,9 @@ export default function LoginView() {
         if (data?.user?.id) {
           await logAuthAction('login', { email })
         }
-        router.push('/overview')
+        invalidateCache('clinica:info')
+        const redirectPath = await resolvePostLoginRedirectAction()
+        router.push(redirectPath)
       }
     } catch (e: any) {
       alert(e.message || 'Erro ao realizar login')

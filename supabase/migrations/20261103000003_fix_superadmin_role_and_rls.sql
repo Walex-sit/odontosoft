@@ -36,14 +36,11 @@ UPDATE public.user_profiles
 SET role = 'super_admin'
 WHERE is_lifetime = true
   AND role::text != 'super_admin';
-
 COMMENT ON TABLE public.user_profiles IS
     'Perfis de usuário com suporte a multi-tenant. '
     'role=super_admin reservado ao proprietário do SaaS (is_lifetime=true). '
     'admin_clinica/admin: administradores de clínicas específicas (tenant-scoped). '
     'dentista/atendente: operadores clínicos e recepcionistas.';
-
-
 -- ════════════════════════════════════════════════════════════════════════════════
 -- SEÇÃO 2 — R-002: Política RLS de SELECT para super_admin sem clinica_id
 -- ════════════════════════════════════════════════════════════════════════════════
@@ -66,11 +63,9 @@ CREATE POLICY "Super Admin tem visão global de user_profiles"
               AND up2.role::text = 'super_admin'
         )
     );
-
 COMMENT ON POLICY "Super Admin tem visão global de user_profiles" ON public.user_profiles IS
     'Concede ao super_admin acesso de leitura global em user_profiles para fins administrativos. '
     'Não afeta isolamento de outros usuários. Corrige R-002 da Auditoria Adversarial Etapa 3.';
-
 -- Política de visão global para a tabela clinicas (super_admin pode ver todas as clínicas)
 DROP POLICY IF EXISTS "Super Admin tem visão global de clinicas" ON public.clinicas;
 CREATE POLICY "Super Admin tem visão global de clinicas"
@@ -83,13 +78,10 @@ CREATE POLICY "Super Admin tem visão global de clinicas"
               AND up2.role::text = 'super_admin'
         )
     );
-
 COMMENT ON POLICY "Super Admin tem visão global de clinicas" ON public.clinicas IS
     'Concede ao super_admin leitura global de clinicas para fins administrativos do SaaS. '
     'Não altera permissões de escrita (protegidas pelo trigger de billing e RLS de UPDATE). '
     'Corrige R-002 da Auditoria Adversarial Etapa 3.';
-
-
 -- ════════════════════════════════════════════════════════════════════════════════
 -- SEÇÃO 3 — R-001: Reafirmação de is_admin() com admin_clinica (idempotente)
 -- ════════════════════════════════════════════════════════════════════════════════
@@ -106,14 +98,11 @@ RETURNS BOOLEAN AS $$
           AND (role::text = 'admin' OR role::text = 'admin_clinica')
     );
 $$ LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = public;
-
 COMMENT ON FUNCTION public.is_admin() IS
     'Retorna true se o usuário autenticado tem role admin OU admin_clinica. '
     'NÃO inclui super_admin — super_admin opera com políticas próprias. '
     'Usada nas políticas RLS de UPDATE em clinicas e por anonimizar_paciente. '
     'Corrige inconsistência R-001 da Auditoria Adversarial Etapa 3.';
-
-
 -- ════════════════════════════════════════════════════════════════════════════════
 -- SEÇÃO 4 — Função auxiliar is_super_admin() para uso explícito em RPCs
 -- ════════════════════════════════════════════════════════════════════════════════
@@ -127,11 +116,9 @@ RETURNS BOOLEAN AS $$
           AND role::text = 'super_admin'
     );
 $$ LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = public;
-
 COMMENT ON FUNCTION public.is_super_admin() IS
     'Retorna true se o usuário autenticado tem role=super_admin (proprietário do SaaS). '
     'Use esta função em RPCs que exigem autorização de nível máximo, '
     'em vez de verificar email ou outras heurísticas. '
     'Adicionada na Etapa 4 da Auditoria de Segurança OdontoSoft.';
-
--- ==============================================================================
+-- ==============================================================================;

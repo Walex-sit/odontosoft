@@ -13,25 +13,20 @@
 -- ================================================================================
 
 BEGIN;
-
 -- ── 1. Adiciona colunas claim_token e timeout_s na tabela de idempotência ─────
 ALTER TABLE private.stripe_webhook_events
   ADD COLUMN IF NOT EXISTS claim_token UUID,
   ADD COLUMN IF NOT EXISTS timeout_s   INTEGER NOT NULL DEFAULT 300;
-
 COMMENT ON COLUMN private.stripe_webhook_events.claim_token IS
   'Token de posse da reserva atual. Rotacionado a cada claim. '
   'complete/fail só atuam se o token conferir, eliminando race entre workers.';
-
 COMMENT ON COLUMN private.stripe_webhook_events.timeout_s IS
   'Tempo em segundos concedido para o worker concluir antes de expirar a reserva.';
-
 -- ── 2. Remoção Prévia de Sobrecargas Antigas Inseguras ────────────────────────
 -- Remove sobrecargas antigas que permitiam concluir ou falhar sem token de claim:
 DROP FUNCTION IF EXISTS public.stripe_complete_event(TEXT);
 DROP FUNCTION IF EXISTS public.stripe_fail_event(TEXT, TEXT);
 DROP FUNCTION IF EXISTS public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ);
-
 -- ── 3. RPC: stripe_claim_event (com token de claim e timeout da reserva) ──────
 CREATE OR REPLACE FUNCTION public.stripe_claim_event(
   p_event_id    TEXT,
@@ -88,16 +83,12 @@ BEGIN
   END IF;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_claim_event(TEXT, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_claim_event(TEXT, TEXT, INTEGER) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_claim_event IS
   'Reserva atomicamente um evento Stripe. '
   'Retorna ''claimed:<uuid>'' (token de posse), ''duplicate'' ou ''in_progress''. '
   'O token deve ser passado a stripe_complete_event e stripe_fail_event.';
-
-
 -- ── 4. RPC: stripe_complete_event (exige p_claim_token) ──────────────────────
 CREATE OR REPLACE FUNCTION public.stripe_complete_event(
   p_event_id    TEXT,
@@ -125,15 +116,11 @@ BEGIN
   RETURN v_rows > 0;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_complete_event(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_complete_event(TEXT, TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_complete_event(TEXT, TEXT) IS
   'Marca evento como processed. Retorna FALSE se o token não corresponder '
   '(worker expirou e outro assumiu). Sem efeito silencioso.';
-
-
 -- ── 5. RPC: stripe_fail_event (exige p_claim_token) ──────────────────────────
 CREATE OR REPLACE FUNCTION public.stripe_fail_event(
   p_event_id    TEXT,
@@ -162,15 +149,11 @@ BEGIN
   RETURN v_rows > 0;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) TO service_role;
-
 COMMENT ON FUNCTION public.stripe_fail_event(TEXT, TEXT, TEXT) IS
   'Registra falha no evento. Retorna FALSE se token não corresponder. '
   'Libera claim_token para que o próximo worker possa re-reivindicar via stripe_claim_event.';
-
-
 -- ── 6. RPC: stripe_should_activate_on_invoice (com ordenação temporal) ────────
 CREATE OR REPLACE FUNCTION public.stripe_should_activate_on_invoice(
   p_subscription_id    TEXT,
@@ -272,14 +255,11 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ)
   TO service_role;
-
 COMMENT ON FUNCTION public.stripe_should_activate_on_invoice IS
   'Verifica se um evento invoice.payment_succeeded deve reativar a clínica. '
   'Valida ordenação temporal via p_event_created e p_invoice_period_end contra cancelamento_em.';
-
 COMMIT;

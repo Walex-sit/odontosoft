@@ -1,4 +1,4 @@
-﻿-- 20261115000007_stripe_super_admin_hardening.sql
+-- 20261115000007_stripe_super_admin_hardening.sql
 -- Reconstituição da migration já executada manualmente no banco remoto.
 -- Não aplicar novamente sem revisar o histórico de migrations.
 
@@ -21,7 +21,6 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
-
 CREATE OR REPLACE FUNCTION private.fn_guard_clinica_billing_integrity()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -125,18 +124,14 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
-
 DROP TRIGGER IF EXISTS trg_guard_super_admin_profile
 ON public.user_profiles;
-
 CREATE TRIGGER trg_guard_super_admin_profile
 BEFORE UPDATE ON public.user_profiles
 FOR EACH ROW
 EXECUTE FUNCTION private.fn_guard_super_admin_profile();
-
 DROP TRIGGER IF EXISTS trg_guard_clinica_billing_integrity
 ON public.clinicas;
-
 CREATE TRIGGER trg_guard_clinica_billing_integrity
 BEFORE UPDATE ON public.clinicas
 FOR EACH ROW

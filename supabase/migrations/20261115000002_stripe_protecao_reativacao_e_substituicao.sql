@@ -10,9 +10,7 @@
 -- ================================================================================
 
 BEGIN;
-
 DROP FUNCTION IF EXISTS public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ);
-
 CREATE OR REPLACE FUNCTION public.stripe_should_activate_on_invoice(
   p_subscription_id      TEXT,
   p_customer_id          TEXT,
@@ -152,14 +150,10 @@ BEGIN
   RETURN QUERY SELECT v_clinica.id, TRUE, NULL::TEXT;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stripe_should_activate_on_invoice(TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
   TO service_role;
-
 COMMENT ON FUNCTION public.stripe_should_activate_on_invoice IS
   'Valida se fatura pode ativar/reativar a clínica. Impede substituição de assinatura ativa por assinatura antiga via fallback.';
-
 COMMIT;
-

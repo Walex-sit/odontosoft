@@ -21,7 +21,6 @@
 
 CREATE SCHEMA IF NOT EXISTS private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
-
 CREATE TABLE IF NOT EXISTS private.audit_logs (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     clinica_id        UUID REFERENCES public.clinicas(id) ON DELETE SET NULL,
@@ -36,30 +35,21 @@ CREATE TABLE IF NOT EXISTS private.audit_logs (
     ip                TEXT,
     origem            TEXT DEFAULT 'postgres_trigger'
 );
-
 REVOKE ALL ON TABLE private.audit_logs FROM PUBLIC, anon, authenticated;
-
 COMMENT ON TABLE private.audit_logs IS
     'Trilha de Auditoria Estrita e Imutável no schema privado (LGPD art. 6º, X). '
     'Isolada de acesso via API PostgREST pública. Acesso exclusivo via Security Definer para DPO/Admin.';
-
 COMMENT ON COLUMN private.audit_logs.dados_anteriores IS
     'Snapshot em JSONB do registro antes da modificação/exclusão (OLD).';
-
 COMMENT ON COLUMN private.audit_logs.dados_novos IS
     'Snapshot em JSONB do registro após a inserção/modificação (NEW). Campos sensíveis temporários são higienizados.';
-
 -- Índices de consulta e performance para relatórios do DPO
 CREATE INDEX IF NOT EXISTS idx_audit_logs_clinica_data
     ON private.audit_logs(clinica_id, data_hora DESC);
-
 CREATE INDEX IF NOT EXISTS idx_audit_logs_tabela_registro
     ON private.audit_logs(tabela, registro_id);
-
 CREATE INDEX IF NOT EXISTS idx_audit_logs_usuario
     ON private.audit_logs(id_usuario);
-
-
 -- ============================================================
 -- SEÇÃO 2 — TRIGGER AUTOMÁTICO DE AUDITORIA (INSERT/UPDATE/DELETE)
 -- ============================================================
@@ -162,27 +152,22 @@ BEGIN
     END IF;
 END;
 $$;
-
 COMMENT ON FUNCTION private.fn_audit_trigger() IS
     'Trigger de auditoria contínua LGPD. Registra INSERT, UPDATE e DELETE de pacientes e prontuários '
     'com diff estruturado de OLD/NEW em JSONB e identificação do usuário.';
-
 REVOKE ALL ON FUNCTION private.fn_audit_trigger() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.fn_audit_trigger() TO service_role;
-
 -- Triggers nas tabelas exigidas
 DROP TRIGGER IF EXISTS trg_audit_pacientes ON public.pacientes;
 CREATE TRIGGER trg_audit_pacientes
     AFTER INSERT OR UPDATE OR DELETE ON public.pacientes
     FOR EACH ROW
     EXECUTE FUNCTION private.fn_audit_trigger();
-
 DROP TRIGGER IF EXISTS trg_audit_prontuarios ON public.prontuarios;
 CREATE TRIGGER trg_audit_prontuarios
     AFTER INSERT OR UPDATE OR DELETE ON public.prontuarios
     FOR EACH ROW
     EXECUTE FUNCTION private.fn_audit_trigger();
-
 -- Trigger opcional na tabela evolucao (caso utilizada)
 DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'evolucao') THEN
@@ -193,8 +178,6 @@ DO $$ BEGIN
             EXECUTE FUNCTION private.fn_audit_trigger();
     END IF;
 END $$;
-
-
 -- ============================================================
 -- SEÇÃO 3 — RPC SEGURA PARA CONSULTA DE AUDIT LOGS (DPO/ADMIN)
 -- ============================================================
@@ -257,11 +240,8 @@ BEGIN
     OFFSET GREATEST(p_offset, 0);
 END;
 $$;
-
 COMMENT ON FUNCTION public.get_tenant_audit_logs(TEXT, TEXT, INT, INT) IS
     'Função RPC para leitura segura dos logs de auditoria da clínica. Acesso restrito a administradores (RLS tenant-enforced).';
-
-
 -- ============================================================
 -- SEÇÃO 4 — IMUTABILIDADE DO PRONTUÁRIO CLÍNICO (CFO RES. 198/2019)
 -- ============================================================
@@ -274,17 +254,13 @@ ALTER TABLE public.prontuarios
         CHECK (tipo_registro IN ('registro_clinico', 'adendo_retificativo', 'adendo_esclarecimento')),
     ADD COLUMN IF NOT EXISTS prontuario_origem_id UUID
         REFERENCES public.prontuarios(id) ON DELETE RESTRICT;
-
 COMMENT ON COLUMN public.prontuarios.finalizado IS
     'Indica se o registro clínico está finalizado/concluído. Registros finalizados são 100% imutáveis conforme Res. CFO 198/2019.';
-
 COMMENT ON COLUMN public.prontuarios.tipo_registro IS
     'Classificação do registro clínico: "registro_clinico" (original) ou adendos ("adendo_retificativo", "adendo_esclarecimento") '
     'para retificações sem alteração do histórico prévio.';
-
 COMMENT ON COLUMN public.prontuarios.prontuario_origem_id IS
     'Vínculo ao prontuário original quando este registro for um adendo retificativo ou complementar.';
-
 -- 4.2 Bloqueio de UPDATE em prontuários finalizados (Trigger de Imutabilidade)
 CREATE OR REPLACE FUNCTION public.bloquear_update_prontuario_finalizado()
 RETURNS TRIGGER
@@ -306,39 +282,30 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-
 COMMENT ON FUNCTION public.bloquear_update_prontuario_finalizado() IS
     'Garante a integridade do prontuário eletrônico conforme exigência do CFO: '
     'uma vez finalizado, o registro não pode sofrer UPDATE.';
-
 DROP TRIGGER IF EXISTS trg_bloquear_update_prontuario ON public.prontuarios;
 CREATE TRIGGER trg_bloquear_update_prontuario
     BEFORE UPDATE ON public.prontuarios
     FOR EACH ROW
     EXECUTE FUNCTION public.bloquear_update_prontuario_finalizado();
-
 -- 4.3 Ajuste das Políticas RLS da tabela prontuarios (Defesa em Profundidade)
 DROP POLICY IF EXISTS "Tenant Delete prontuarios" ON public.prontuarios;
 DROP POLICY IF EXISTS "prontuarios_delete_proibido" ON public.prontuarios;
-
 CREATE POLICY "prontuarios_delete_proibido" ON public.prontuarios
     FOR DELETE USING (false);
-
 COMMENT ON POLICY "prontuarios_delete_proibido" ON public.prontuarios IS
     'RLS que bloqueia qualquer operação de DELETE por qualquer usuário na tabela de prontuários (CFO Res. 198/2019).';
-
 DROP POLICY IF EXISTS "Tenant Update prontuarios" ON public.prontuarios;
 DROP POLICY IF EXISTS "prontuarios_update_rascunho_apenas" ON public.prontuarios;
-
 CREATE POLICY "prontuarios_update_rascunho_apenas" ON public.prontuarios
     FOR UPDATE USING (
         clinica_id = public.get_my_clinica_id() 
         AND finalizado = false
     );
-
 COMMENT ON POLICY "prontuarios_update_rascunho_apenas" ON public.prontuarios IS
     'RLS que permite UPDATE apenas se o prontuário estiver em rascunho (finalizado = false). Registros finalizados são protegidos.';
-
 -- 4.4 Função RPC para criação de Adendos Clínicos (Aditivo Imutável)
 CREATE OR REPLACE FUNCTION public.criar_adendo_prontuario(
     p_prontuario_origem_id UUID,
@@ -419,12 +386,9 @@ BEGIN
     RETURN v_novo_id;
 END;
 $$;
-
 COMMENT ON FUNCTION public.criar_adendo_prontuario(UUID, TEXT, TEXT, TEXT) IS
     'Cria um novo adendo ou retificação vinculada ao prontuário original sem alterar o registro existente. '
     'Preserva a cadeia cronológica exigida pela Resolução CFO nº 198/2019.';
-
-
 -- ============================================================
 -- SEÇÃO 5 — ANONIMIZAÇÃO / DIREITO AO ESQUECIMENTO (LGPD ART. 18 & CFO)
 -- ============================================================
@@ -434,11 +398,9 @@ ALTER TABLE public.pacientes
     ADD COLUMN IF NOT EXISTS anonimizado BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS anonimizado_em TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS motivo_anonimizacao TEXT;
-
 COMMENT ON COLUMN public.pacientes.anonimizado IS
     'Indica se os dados pessoais do paciente foram anonimizados conforme LGPD Art. 18, VI. '
     'Os registros clínicos e contábeis são preservados de forma dissociada para cumprimento do dever legal do CFO (20 anos).';
-
 -- 5.2 Função RPC de Anonimização Dissociada
 CREATE OR REPLACE FUNCTION public.anonimizar_paciente(
     p_paciente_id UUID,
@@ -569,7 +531,6 @@ BEGIN
     RETURN v_resultado;
 END;
 $$;
-
 COMMENT ON FUNCTION public.anonimizar_paciente(UUID, TEXT) IS
     'Anonimiza dados identificáveis do paciente (LGPD art. 18, VI) preservando prontuários e movimentações '
     'de forma dissociada para atendimento ao prazo de guarda legal de 20 anos exigido pelo CFO.';

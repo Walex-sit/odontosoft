@@ -153,15 +153,11 @@ BEGIN
     END IF;
 END;
 $$;
-
 COMMENT ON FUNCTION private.fn_audit_trigger() IS
     'Trigger de auditoria LGPD. Para "pacientes": grava SOMENTE IDs e NOMES das colunas alteradas/inseridas, '
     'sem qualquer valor pessoal identificável. Demais tabelas (prontuarios, etc.) permanecem intactas (Tarefa 5).';
-
 REVOKE ALL ON FUNCTION private.fn_audit_trigger() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.fn_audit_trigger() TO service_role;
-
-
 -- =============================================================================
 -- SEÇÃO 2 — anonimizar_paciente(): remove 'nome_anterior' do log
 -- =============================================================================
@@ -296,7 +292,6 @@ BEGIN
     RETURN v_resultado;
 END;
 $$;
-
 COMMENT ON FUNCTION public.anonimizar_paciente(UUID, TEXT) IS
     'Tarefa 5: Anonimiza dados identificáveis do paciente (LGPD art. 18, VI) sem gravar nome_anterior '
     'no log de auditoria. Preserva prontuários e movimentações de forma dissociada para guarda legal.';
