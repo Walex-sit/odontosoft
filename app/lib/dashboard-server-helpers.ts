@@ -80,33 +80,23 @@ export async function selectWithClinicScope<T>(
   clinicaId: string | null,
   applyFilters: (query: ClinicFilterQuery) => unknown
 ): Promise<ClinicQueryResult<T>> {
-  const buildQuery = (withClinic: boolean) => {
-    let q = supabaseAdmin.from(table as never).select(columns) as unknown as ClinicFilterQuery;
-    if (withClinic && clinicaId) {
-      q = q.eq('clinica_id', clinicaId);
-    }
-    return applyFilters(q) as Promise<{
-      data: T[] | null;
-      error: { message: string; code?: string } | null;
-    }>;
-  };
-
-  const firstAttempt = await buildQuery(Boolean(clinicaId));
-  if (!firstAttempt.error) {
-    return { data: firstAttempt.data ?? [], error: null };
+  if (typeof clinicaId !== 'string' || clinicaId.trim() === '') {
+    return { data: [], error: 'clinicaId obrigatório para consulta com escopo de clínica.' };
   }
 
-  const msg = firstAttempt.error.message.toLowerCase();
-  if (
-    clinicaId &&
-    (msg.includes('clinica_id') || msg.includes('column') || firstAttempt.error.code === '42703')
-  ) {
-    const fallbackAttempt = await buildQuery(false);
-    if (!fallbackAttempt.error) {
-      return { data: fallbackAttempt.data ?? [], error: null };
-    }
-    return { data: [], error: fallbackAttempt.error.message };
+  const normalizedClinicId = clinicaId.trim();
+  const baseQuery = (
+    supabaseAdmin.from(table as never).select(columns) as unknown as ClinicFilterQuery
+  ).eq('clinica_id', normalizedClinicId);
+
+  const result = await (applyFilters(baseQuery) as Promise<{
+    data: T[] | null;
+    error: { message: string; code?: string } | null;
+  }>);
+
+  if (result.error) {
+    return { data: [], error: result.error.message };
   }
 
-  return { data: [], error: firstAttempt.error.message };
+  return { data: result.data ?? [], error: null };
 }
