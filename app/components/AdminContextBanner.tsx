@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useClinica } from '../contexts/ClinicaContext'
 import { exitClinicContextAction } from '@/app/actions/admin-global'
 import { toast } from 'sonner'
@@ -9,7 +8,6 @@ import { ArrowLeft, Building2 } from 'lucide-react'
 
 export function AdminContextBanner() {
   const { clinica, isSuperAdminContext, refreshClinica } = useClinica()
-  const router = useRouter()
   const [saindo, setSaindo] = useState(false)
 
   if (!isSuperAdminContext || !clinica) {
@@ -23,7 +21,7 @@ export function AdminContextBanner() {
       if (res.success) {
         toast.success('Retornando ao Painel Administrativo Global.')
         await refreshClinica()
-        router.push('/admin')
+        window.location.assign('/admin')
       } else {
         toast.error(res.error || 'Erro ao sair do contexto administrativo.')
       }
