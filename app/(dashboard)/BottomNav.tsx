@@ -59,7 +59,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Navegação inferior"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--bg-surface)] border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden mobile-landscape-hide-bottomnav fixed bottom-0 left-0 right-0 z-50 bg-[var(--bg-surface)] border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="flex justify-around items-center min-h-16 px-2">
         {visibleItems.map((item) => {

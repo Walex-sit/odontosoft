@@ -352,7 +352,7 @@ export default function FinanceiroPage() {
         </div>
 
         {/* ── TABS (Estilo Bento Pills) ────────────────── */}
-        <div className="flex gap-1.5 p-1 bg-[var(--border)]/60 dark:bg-[var(--bg-surface)] rounded-2xl w-fit border border-[var(--border)]/70  overflow-x-auto scrollbar-none">
+        <div className="flex flex-wrap sm:flex-nowrap gap-1.5 p-1 bg-[var(--border)]/60 dark:bg-[var(--bg-surface)] rounded-2xl w-full sm:w-fit max-w-full border border-[var(--border)]/70">
           {tabs.map(tab => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
@@ -360,7 +360,7 @@ export default function FinanceiroPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-extrabold rounded-xl transition-all whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial justify-center flex items-center gap-2 min-h-[40px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-extrabold rounded-xl transition-all whitespace-nowrap ${
                   isActive
                     ? 'bg-[var(--bg-surface)] text-[var(--primary)] shadow-sm'
                     : 'text-[var(--text-secondary)] dark:text-[var(--text-muted)] hover:text-[var(--text-primary)] '
@@ -537,9 +537,9 @@ export default function FinanceiroPage() {
           <div className="p-4 sm:p-8 space-y-6 animate-in fade-in duration-300">
 
             {/* Filtros */}
-            <div className="bg-[var(--bg-surface)] rounded-3xl p-5 border border-[var(--border)]/80  shadow-bento flex flex-wrap gap-3 items-center">
-              <div className="flex items-center gap-2 bg-[var(--bg-base)] border border-[var(--border)]/80  rounded-2xl px-3.5 py-2 flex-1 min-w-[200px] max-w-sm focus-within:border-[var(--primary)]/40 focus-within:ring-2 focus-within:ring-[var(--primary)]/20 transition-all">
-                <Search className="h-4 w-4 text-[var(--text-muted)]" />
+            <div className="bg-[var(--bg-surface)] rounded-3xl p-4 sm:p-5 border border-[var(--border)]/80 shadow-bento flex flex-wrap gap-3 items-center">
+              <div className="flex items-center gap-2 bg-[var(--bg-base)] border border-[var(--border)]/80 rounded-2xl px-3.5 py-2 w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm focus-within:border-[var(--primary)]/40 focus-within:ring-2 focus-within:ring-[var(--primary)]/20 transition-all">
+                <Search className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
                 <input
                   type="text"
                   placeholder="Buscar lançamento ou categoria..."
@@ -551,7 +551,7 @@ export default function FinanceiroPage() {
               <select
                 value={periodoFilter}
                 onChange={e => setPeriodoFilter(e.target.value as PeriodoFilter)}
-                className="bg-[var(--bg-base)] border border-[var(--border)]/80  rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)]/40"
+                className="w-full sm:w-auto min-h-[40px] bg-[var(--bg-base)] border border-[var(--border)]/80 rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)]/40"
               >
                 <option value="este_mes">Este Mês</option>
                 <option value="mes_passado">Mês Passado</option>
@@ -564,7 +564,7 @@ export default function FinanceiroPage() {
               <select
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value as StatusFilter)}
-                className="bg-[var(--bg-base)] border border-[var(--border)]/80  rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)]/40"
+                className="w-full sm:w-auto min-h-[40px] bg-[var(--bg-base)] border border-[var(--border)]/80 rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)]/40"
               >
                 <option value="todos">Todos os Status</option>
                 <option value="pago">Pago</option>
@@ -574,7 +574,7 @@ export default function FinanceiroPage() {
               <select
                 value={profissionalFilter}
                 onChange={e => setProfissionalFilter(e.target.value)}
-                className="bg-[var(--bg-base)] border border-[var(--border)]/80  rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)]/40"
+                className="w-full sm:w-auto min-h-[40px] bg-[var(--bg-base)] border border-[var(--border)]/80 rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--primary)]/40"
               >
                 <option value="todos">Todos os Profissionais</option>
                 {profissionaisList.map(p => (
@@ -584,7 +584,7 @@ export default function FinanceiroPage() {
               <button
                 onClick={handleExportCSV}
                 disabled={lancamentosLoading || lancamentosList.length === 0}
-                className="ml-auto h-10 px-4 rounded-2xl text-xs sm:text-sm font-bold bg-[var(--bg-surface)] border border-[var(--border)]/80  text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] flex items-center gap-2 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="w-full sm:w-auto sm:ml-auto justify-center min-h-[40px] h-10 px-4 rounded-2xl text-xs sm:text-sm font-bold bg-[var(--bg-surface)] border border-[var(--border)]/80 text-[var(--text-secondary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] flex items-center gap-2 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <Download className="h-4 w-4" /> Exportar
               </button>

@@ -505,10 +505,10 @@ export default function Agenda() {
     : labelDiaSel
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)]">
+    <div className="flex flex-col min-h-full lg:h-full lg:overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)]">
 
       {/* ── Topbar da Agenda ─────────────────────────────────────── */}
-      <div className="shrink-0 flex items-center justify-between gap-3 px-4 md:px-8 py-4 bg-[var(--bg-surface)] border-b border-[var(--border)] shadow-2xs">
+      <div className="shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 md:px-8 py-4 bg-[var(--bg-surface)] border-b border-[var(--border)] shadow-2xs">
         <div className="min-w-0">
           <h1 className="text-xl font-heading font-black text-[var(--text-primary)] leading-tight tracking-tight">
             Agenda
@@ -518,9 +518,9 @@ export default function Agenda() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* ── Seletor de Modo de Visualização ── */}
-          <div className="hidden sm:flex items-center bg-[var(--bg-hover)] border border-[var(--border)]/70  rounded-2xl p-0.5 gap-0.5">
+          <div className="flex items-center bg-[var(--bg-hover)] border border-[var(--border)]/70 rounded-2xl p-0.5 gap-0.5">
             {([
               { key: 'dia', label: 'Dia', icon: CalendarCheck },
               { key: 'semana', label: 'Semana', icon: Rows3 },
@@ -529,7 +529,7 @@ export default function Agenda() {
               <button
                 key={key}
                 onClick={() => setViewMode(key)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${
+                className={`flex items-center gap-1.5 min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${
                   viewMode === key
                     ? 'bg-[var(--bg-surface)] text-[var(--primary)] shadow-sm'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] '
@@ -542,12 +542,12 @@ export default function Agenda() {
           </div>
 
           {/* Filtro dentista */}
-          <div className="hidden md:flex items-center gap-1.5 text-xs bg-[var(--bg-base)] dark:bg-[var(--bg-hover)] border border-[var(--border)]/70  rounded-xl px-2.5 py-1">
-            <Filter size={13} className="text-[var(--text-muted)]" />
+          <div className="flex items-center gap-1.5 min-h-[36px] text-xs bg-[var(--bg-base)] dark:bg-[var(--bg-hover)] border border-[var(--border)]/70 rounded-xl px-2.5 py-1">
+            <Filter size={13} className="text-[var(--text-muted)] shrink-0" />
             <select
               value={filtroDentista}
               onChange={(e) => setFiltroDentista(e.target.value)}
-              className="text-xs font-bold bg-transparent border-0 text-[var(--text-secondary)] focus:outline-none cursor-pointer"
+              className="text-xs font-bold bg-transparent border-0 text-[var(--text-secondary)] focus:outline-none cursor-pointer max-w-[150px] sm:max-w-none"
             >
               <option value="">Todos os Dentistas</option>
               {dentistas.map((d) => (
@@ -558,8 +558,8 @@ export default function Agenda() {
 
           {/* Filtro status — só em modo dia */}
           {viewMode === 'dia' && (
-            <div className="hidden md:flex items-center gap-1.5 text-xs bg-[var(--bg-base)] dark:bg-[var(--bg-hover)] border border-[var(--border)]/70  rounded-xl px-2.5 py-1">
-              <Activity size={13} className="text-[var(--text-muted)]" />
+            <div className="flex items-center gap-1.5 min-h-[36px] text-xs bg-[var(--bg-base)] dark:bg-[var(--bg-hover)] border border-[var(--border)]/70 rounded-xl px-2.5 py-1">
+              <Activity size={13} className="text-[var(--text-muted)] shrink-0" />
               <select
                 value={filtroStatus}
                 onChange={(e) => setFiltroStatus(e.target.value)}
@@ -575,21 +575,21 @@ export default function Agenda() {
 
           <button
             onClick={() => setIsDisponibilidadeOpen(true)}
-            className="flex items-center gap-1.5 bg-[var(--bg-base)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border)] rounded-2xl px-3.5 py-2 text-xs font-bold transition-all active:scale-95"
+            className="flex items-center gap-1.5 min-h-[40px] bg-[var(--bg-base)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border)] rounded-2xl px-3 py-2 text-xs font-bold transition-all active:scale-95"
           >
             <Clock size={14} /> Disponibilidade
           </button>
 
           <button
             onClick={() => setIsFilaEsperaOpen(true)}
-            className="flex items-center gap-1.5 bg-[var(--bg-base)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border)] rounded-2xl px-3.5 py-2 text-xs font-bold transition-all active:scale-95"
+            className="flex items-center gap-1.5 min-h-[40px] bg-[var(--bg-base)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border)] rounded-2xl px-3 py-2 text-xs font-bold transition-all active:scale-95"
           >
             <Users size={14} /> Fila de Espera
           </button>
 
           <button
             onClick={() => abrirNovoAgendamento()}
-            className="flex items-center gap-1.5 bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] rounded-2xl px-4 py-2 text-xs font-bold  transition-all active:scale-95"
+            className="flex items-center gap-1.5 min-h-[40px] bg-[var(--primary-fill)] hover:bg-[var(--primary-fill-hover)] text-[var(--on-primary)] rounded-2xl px-4 py-2 text-xs font-bold transition-all active:scale-95"
           >
             <Plus size={14} /> Novo
           </button>
@@ -676,7 +676,7 @@ export default function Agenda() {
                   <button onClick={mesAnterior} className="p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] transition-colors border border-[var(--border)]/70 ">
                     <ChevronLeft size={16} />
                   </button>
-                  <h2 className="text-xl font-heading font-black text-[var(--text-primary)] tracking-tight min-w-[200px] text-center">
+                  <h2 className="text-base sm:text-xl font-heading font-black text-[var(--text-primary)] tracking-tight min-w-0 sm:min-w-[200px] text-center truncate">
                     {labelMes}
                   </h2>
                   <button onClick={proximoMes} className="p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)] dark:hover:bg-[var(--bg-surface)] transition-colors border border-[var(--border)]/70 ">
@@ -729,7 +729,7 @@ export default function Agenda() {
                         key={`${str}-${idx}`}
                         onClick={() => selecionarDiaDoMes(dia)}
                         className={`
-                          group relative flex flex-col min-h-[80px] p-2 rounded-2xl border transition-all duration-150 active:scale-[0.97] text-left
+                          group relative flex flex-col min-h-[56px] sm:min-h-[80px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border transition-all duration-150 active:scale-[0.97] text-left
                           ${!isMesAtual ? 'opacity-35' : ''}
                           ${isSel
                             ? 'bg-[var(--primary-fill)] border-[var(--primary)]/40 text-[var(--on-primary)]'
@@ -740,7 +740,7 @@ export default function Agenda() {
                         `}
                       >
                         {/* Número do dia */}
-                        <span className={`text-sm font-black leading-none mb-1.5 ${
+                        <span className={`text-xs sm:text-sm font-black leading-none mb-1 sm:mb-1.5 ${
                           isSel ? 'text-[var(--on-primary)]' : isHoje ? 'text-[var(--primary)]' : 'text-[var(--text-primary)]'
                         }`}>
                           {dia.getDate()}
@@ -750,10 +750,10 @@ export default function Agenda() {
                         {total > 0 && (
                           <div className="flex flex-col gap-1 w-full">
                             {/* Badge com total */}
-                            <span className={`self-start text-xs font-extrabold px-1.5 py-0.5 rounded-lg leading-none ${
+                            <span className={`self-start text-[11px] sm:text-xs font-extrabold px-1 sm:px-1.5 py-0.5 rounded-md sm:rounded-lg leading-none ${
                               isSel ? 'bg-[var(--bg-surface)] text-[var(--primary)]' : 'bg-[var(--primary-subtle)] text-[var(--primary)]'
                             }`}>
-                              {total} {total === 1 ? 'consulta' : 'consultas'}
+                              {total}<span className="hidden sm:inline"> {total === 1 ? 'consulta' : 'consultas'}</span>
                             </span>
                             {/* Dots de status */}
                             <div className="flex gap-0.5 flex-wrap mt-0.5">
