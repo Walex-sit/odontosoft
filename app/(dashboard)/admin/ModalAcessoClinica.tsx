@@ -10,7 +10,6 @@
  */
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Building2,
@@ -33,7 +32,6 @@ interface ModalAcessoClinicaProps {
 }
 
 export function ModalAcessoClinica({ clinica, onClose }: ModalAcessoClinicaProps) {
-  const router = useRouter()
   const { refreshClinica } = useClinica()
   const [conectando, setConectando] = useState(false)
 
@@ -48,7 +46,7 @@ export function ModalAcessoClinica({ clinica, onClose }: ModalAcessoClinicaProps
         toast.success(`Contexto ativado: ${res.data?.nome || clinica.nome}`)
         await refreshClinica()
         onClose()
-        router.push(moduloDestino)
+        window.location.assign(moduloDestino)
       } else {
         toast.error(res.error || 'Não foi possível ativar o contexto da clínica.')
       }
