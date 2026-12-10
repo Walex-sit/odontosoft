@@ -7,6 +7,7 @@ import { supabase } from '@/app/lib/supabaseClient'
 import { useAuth } from '@/app/components/RequireAuth'
 import { useClinica } from '@/app/contexts/ClinicaContext'
 import CommissionModal from '@/app/components/CommissionModal'
+import { calcComissao, resolveTaxaComissao } from '@/app/lib/commissions'
 
 interface Procedimento {
   id: string
@@ -38,8 +39,6 @@ export default function ComissoesPage() {
   const [busca, setBusca] = useState('')
   const [isCommissionModalOpen, setIsCommissionModalOpen] = useState(false)
   const [reloadTrigger, setReloadTrigger] = useState(0)
-
-  const calcComissao = (valor: number, taxa: number) => valor * (taxa / 100)
 
   useEffect(() => {
     async function carregarComissoes() {
@@ -96,14 +95,13 @@ export default function ComissoesPage() {
           const procsDoDentista = procsRealizadosData.filter((pr: any) => pr.dentista_id === dent.id)
           const procedimentos: Procedimento[] = procsDoDentista.map((pr: any) => {
             const valor = Number(pr.valor_cobrado ?? 0)
-            let taxa = taxaPadrao
-            if (pr.procedimento_id) {
-              const regraEspecifica = dentRegras.find((r) => r.procedimento_id === pr.procedimento_id)
-              if (regraEspecifica) taxa = Number(regraEspecifica.porcentagem)
-            }
-            if (pr.comissao_gerada && valor > 0) {
-              taxa = Math.round((Number(pr.comissao_gerada) / valor) * 100)
-            }
+            const taxa = resolveTaxaComissao({
+              valor,
+              procedimentoId: pr.procedimento_id,
+              taxaPadrao,
+              dentRegras,
+              comissaoGerada: pr.comissao_gerada,
+            })
 
             return {
               id: pr.id,

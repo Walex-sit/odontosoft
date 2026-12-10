@@ -29,18 +29,18 @@ export function BottomNav() {
   if (isSuper) {
     if (isSuperAdminContext) {
       visibleItems = [
-        { name: 'Geral',       href: '/admin',             icon: ShieldCheck },
-        { name: 'Clínicas',    href: '/admin/clinicas',    icon: Building2 },
-        { name: 'Usuários',    href: '/admin/usuarios',    icon: Users },
-        { name: 'Assinaturas', href: '/admin/assinaturas', icon: CreditCard },
-      ];
-    } else {
-      visibleItems = [
         { name: 'Dashboard', href: '/overview',   icon: Home },
         { name: 'Agenda',    href: '/agenda',     icon: CalendarDays },
         { name: 'Pacientes', href: '/pacientes',  icon: Users },
         { name: 'Finanças',  href: '/financeiro', icon: CircleDollarSign },
         { name: 'Global',    href: '/admin',      icon: ShieldCheck },
+      ];
+    } else {
+      visibleItems = [
+        { name: 'Geral',       href: '/admin',             icon: ShieldCheck },
+        { name: 'Clínicas',    href: '/admin/clinicas',    icon: Building2 },
+        { name: 'Usuários',    href: '/admin/usuarios',    icon: Users },
+        { name: 'Assinaturas', href: '/admin/assinaturas', icon: CreditCard },
       ];
     }
   } else {

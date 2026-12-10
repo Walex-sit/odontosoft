@@ -26,7 +26,19 @@ import {
   Building2,
   Sun,
   Moon,
+  CalendarDays,
+  Users,
+  DollarSign,
+  Package,
+  ShoppingCart,
+  Truck,
+  LayoutDashboard,
+  BarChart3,
+  TrendingUp,
+  UserCog,
+  Stethoscope,
 } from 'lucide-react'
+import { ROUTE_PERMISSIONS } from '../lib/rbac-client'
 import { useTheme } from 'next-themes'
 import { exitClinicContextAction } from '@/app/actions/admin-global'
 import { BrandMark } from './BrandLogo'
@@ -72,12 +84,66 @@ function getInitials(name?: string | null): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
-// ─── Links de navegação principal (Topo - Links Visíveis) ─────────────────────
-const navLinks: { name: string; path: string; allowedRoles: UserRole[] }[] = [
-  { name: 'Agenda',     path: '/agenda',     allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
-  { name: 'Pacientes',  path: '/pacientes',  allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
-  { name: 'Financeiro', path: '/financeiro', allowedRoles: ['admin', 'admin_clinica', 'financeiro'] },
-  { name: 'Estoque',    path: '/estoque',    allowedRoles: ['admin', 'admin_clinica', 'dentista', 'recepcao'] },
+// ─── Categorias de navegação principal (Topo - Menus Suspensos) ──────────────
+interface NavItem {
+  name: string
+  path: string
+  icon: React.ComponentType<{ className?: string }>
+}
+
+interface NavCategory {
+  id: 'atendimento' | 'gestao' | 'analises' | 'administracao'
+  label: string
+  items: NavItem[]
+}
+
+const NAV_CATEGORIES: NavCategory[] = [
+  {
+    id: 'atendimento',
+    label: 'Atendimento',
+    items: [
+      { name: 'Agenda', path: '/agenda', icon: CalendarDays },
+      { name: 'Pacientes', path: '/pacientes', icon: Users },
+      { name: 'Convênios', path: '/convenios', icon: ShieldCheck },
+      { name: 'Prontuários', path: '/prontuarios', icon: FileText },
+    ],
+  },
+  {
+    id: 'gestao',
+    label: 'Gestão',
+    items: [
+      { name: 'Financeiro', path: '/financeiro', icon: DollarSign },
+      { name: 'Estoque', path: '/estoque', icon: Package },
+      { name: 'Compras', path: '/compras', icon: ShoppingCart },
+      { name: 'Fornecedores', path: '/fornecedores', icon: Truck },
+      { name: 'Comissões', path: '/comissoes', icon: Percent },
+    ],
+  },
+  {
+    id: 'analises',
+    label: 'Análises',
+    items: [
+      { name: 'Dashboard', path: '/overview', icon: LayoutDashboard },
+      { name: 'Relatórios', path: '/relatorios', icon: BarChart3 },
+      { name: 'Desempenho', path: '/performance', icon: TrendingUp },
+    ],
+  },
+  {
+    id: 'administracao',
+    label: 'Administração',
+    items: [
+      { name: 'Configurações', path: '/configuracoes', icon: Settings },
+      { name: 'Usuários', path: '/usuarios', icon: UserCog },
+      { name: 'Controle de Prótese', path: '/controle-de-protese', icon: Stethoscope },
+    ],
+  },
+]
+
+const GLOBAL_ADMIN_LINKS = [
+  { name: 'Painel Geral', path: '/admin' },
+  { name: 'Clínicas', path: '/admin/clinicas' },
+  { name: 'Usuários', path: '/admin/usuarios' },
+  { name: 'Assinaturas', path: '/admin/assinaturas' },
 ]
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -93,6 +159,7 @@ export default function Topbar() {
   const [isUserMenuOpen,   setIsUserMenuOpen]   = useState(false)
   const [isToolsOpen,      setIsToolsOpen]      = useState(false)
   const [isMoreNavOpen,    setIsMoreNavOpen]    = useState(false)
+  const [openCategory,     setOpenCategory]     = useState<string | null>(null)
   const [isTarefasOpen,    setIsTarefasOpen]    = useState(false)
   const [isCalculadoraOpen,  setIsCalculadoraOpen]  = useState(false)
   const [isReceituarioOpen,  setIsReceituarioOpen]  = useState(false)
@@ -349,28 +416,22 @@ export default function Topbar() {
   const canSeeClinicalGroup = canSeeProntuarios
   const isAdmin = (isSuper && isSuperAdminContext) || hasPermission(role, ['admin', 'admin_clinica'])
 
-  const renderedNavLinks = useMemo(() => {
-    if (isSuper) {
-      if (isSuperAdminContext) {
-        return [
-          { name: 'Agenda', path: '/agenda' },
-          { name: 'Pacientes', path: '/pacientes' },
-          { name: 'Prontuários', path: '/prontuarios' },
-          { name: 'Financeiro', path: '/financeiro' },
-          { name: 'Estoque', path: '/estoque' },
-          { name: 'Configurações', path: '/configuracoes' },
-        ]
-      }
-      return [
-        { name: 'Painel Geral', path: '/admin' },
-        { name: 'Clínicas', path: '/admin/clinicas' },
-        { name: 'Usuários', path: '/admin/usuarios' },
-        { name: 'Assinaturas', path: '/admin/assinaturas' },
-      ]
+  const renderedCategories = useMemo(() => {
+    if (isSuper && !isSuperAdminContext) {
+      return []
     }
-    return navLinks
-      .filter((link) => hasPermission(role, link.allowedRoles))
-      .map((link) => ({ name: link.name, path: link.path }))
+    const allowedRoutes = isSuper && isSuperAdminContext
+      ? null
+      : (role ? ROUTE_PERMISSIONS[role] ?? [] : [])
+
+    return NAV_CATEGORIES.map((cat) => ({
+      ...cat,
+      items: allowedRoutes === null
+        ? cat.items
+        : cat.items.filter((item) =>
+            allowedRoutes.some((r) => item.path === r || item.path.startsWith(r + '/'))
+          ),
+    })).filter((cat) => cat.items.length > 0)
   }, [isSuper, isSuperAdminContext, role])
 
   async function handleVoltarPainelGlobal() {
@@ -425,69 +486,81 @@ export default function Topbar() {
           </div>
         </Link>
 
-        {/* Nav principal — filtrada por role e contexto */}
-        <nav className="hidden md:flex items-center gap-0.5 lg:gap-1 bg-[var(--bg-base)] p-1 md:pr-1.5 rounded-2xl border border-[var(--border)] min-w-0">
-          {renderedNavLinks.map((link, index) => {
-            const isBaseMatch = link.path === '/admin'
-              ? pathname === '/admin'
-              : pathname === link.path || pathname.startsWith(link.path + '/') || pathname.startsWith('/dashboard' + link.path)
-            const hideOnIntermediate = renderedNavLinks.length > 4 && index >= 3
-            return (
-              <Link 
-                key={link.name} 
-                href={link.path}
-                prefetch={true}
-                className={`${hideOnIntermediate ? 'hidden xl:inline-flex' : 'inline-flex'} items-center px-2 lg:px-2.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition-all active:scale-95 ${
-                  isBaseMatch
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)]' 
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {link.name}
-              </Link>
-            )
-          })}
-
-          {renderedNavLinks.length > 4 && (
-            <div className="relative xl:hidden" ref={moreNavRef}>
-              <button
-                type="button"
-                onClick={() => setIsMoreNavOpen(prev => !prev)}
-                aria-expanded={isMoreNavOpen}
-                aria-haspopup="true"
-                className="inline-flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                <span>Mais</span>
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isMoreNavOpen ? 'rotate-180' : ''}`} />
-              </button>
-              {isMoreNavOpen && (
-                <div
-                  role="menu"
-                  className="absolute left-0 top-full mt-2 w-48 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)] py-1.5 z-50 shadow-md"
+        {/* Nav principal — 4 categorias com menus suspensos ou painel global */}
+        <nav className="hidden md:flex items-center gap-1 bg-[var(--bg-base)] p-1 rounded-2xl border border-[var(--border)] min-w-0" ref={moreNavRef}>
+          {isSuper && !isSuperAdminContext ? (
+            GLOBAL_ADMIN_LINKS.map((link) => {
+              const isBaseMatch = link.path === '/admin'
+                ? pathname === '/admin'
+                : pathname === link.path || pathname.startsWith(link.path + '/')
+              return (
+                <Link
+                  key={link.name}
+                  href={link.path}
+                  prefetch={true}
+                  className={`inline-flex items-center px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-sm font-bold whitespace-nowrap shrink-0 transition-all active:scale-95 ${
+                    isBaseMatch
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
                 >
-                  {renderedNavLinks.slice(3).map(link => {
-                    const isBaseMatch = link.path === '/admin'
-                      ? pathname === '/admin'
-                      : pathname === link.path || pathname.startsWith(link.path + '/') || pathname.startsWith('/dashboard' + link.path)
-                    return (
-                      <Link
-                        key={link.name}
-                        href={link.path}
-                        prefetch={true}
-                        onClick={() => setIsMoreNavOpen(false)}
-                        className={`block px-3.5 py-2 text-xs font-bold transition-colors ${
-                          isBaseMatch
-                            ? 'bg-[var(--primary-subtle)] text-[var(--primary)]'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                        }`}
-                      >
-                        {link.name}
-                      </Link>
-                    )
-                  })}
+                  {link.name}
+                </Link>
+              )
+            })
+          ) : (
+            renderedCategories.map((cat) => {
+              const isCatActive = cat.items.some(
+                (item) => pathname === item.path || pathname.startsWith(item.path + '/') || pathname.startsWith('/dashboard' + item.path)
+              )
+              const isOpen = openCategory === cat.id
+              return (
+                <div key={cat.id} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setOpenCategory(isOpen ? null : cat.id)}
+                    aria-expanded={isOpen}
+                    aria-haspopup="true"
+                    className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-sm font-bold whitespace-nowrap transition-all active:scale-95 ${
+                      isCatActive || isOpen
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)] shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {isOpen && (
+                    <div
+                      role="menu"
+                      className="absolute left-0 top-full mt-2 w-56 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)] p-1.5 z-50 shadow-lg"
+                    >
+                      {cat.items.map((item) => {
+                        const Icon = item.icon
+                        const isItemActive = pathname === item.path || pathname.startsWith(item.path + '/') || pathname.startsWith('/dashboard' + item.path)
+                        return (
+                          <Link
+                            key={item.path}
+                            href={item.path}
+                            prefetch={true}
+                            onClick={() => setOpenCategory(null)}
+                            className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
+                              isItemActive
+                                ? 'bg-[var(--primary-subtle)] text-[var(--primary)] font-bold'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)]'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <span>{item.name}</span>
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              )
+            })
           )}
         </nav>
       </div>

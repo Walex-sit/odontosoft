@@ -191,6 +191,7 @@ export interface Database {
           cidade: string | null
           endereco: string | null
           convenio: string | null
+          convenio_id: string | null
           lgpd_aceite: boolean | null
           lgpd_aceite_em: string | null
           created_at: string
@@ -1204,6 +1205,96 @@ export interface Database {
         }
         Relationships: []
       }
+      agenda_fila_espera: {
+        Row: {
+          id: string
+          clinica_id: string
+          paciente_id: string
+          dentista_id: string | null
+          procedimento: string | null
+          prioridade: 'baixa' | 'normal' | 'alta' | 'urgente'
+          preferencia_periodo: 'manha' | 'tarde' | 'noite' | 'qualquer'
+          observacoes: string | null
+          status: 'aguardando' | 'agendado' | 'cancelado'
+          agendamento_id: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          clinica_id: string
+          paciente_id: string
+          dentista_id?: string | null
+          procedimento?: string | null
+          prioridade?: 'baixa' | 'normal' | 'alta' | 'urgente'
+          preferencia_periodo?: 'manha' | 'tarde' | 'noite' | 'qualquer'
+          observacoes?: string | null
+          status?: 'aguardando' | 'agendado' | 'cancelado'
+          agendamento_id?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          clinica_id?: string
+          paciente_id?: string
+          dentista_id?: string | null
+          procedimento?: string | null
+          prioridade?: 'baixa' | 'normal' | 'alta' | 'urgente'
+          preferencia_periodo?: 'manha' | 'tarde' | 'noite' | 'qualquer'
+          observacoes?: string | null
+          status?: 'aguardando' | 'agendado' | 'cancelado'
+          agendamento_id?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      convenios: {
+        Row: {
+          id: string
+          clinica_id: string
+          nome: string
+          codigo_ans: string | null
+          cnpj: string | null
+          telefone: string | null
+          email: string | null
+          observacoes: string | null
+          ativo: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          clinica_id: string
+          nome: string
+          codigo_ans?: string | null
+          cnpj?: string | null
+          telefone?: string | null
+          email?: string | null
+          observacoes?: string | null
+          ativo?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          clinica_id?: string
+          nome?: string
+          codigo_ans?: string | null
+          cnpj?: string | null
+          telefone?: string | null
+          email?: string | null
+          observacoes?: string | null
+          ativo?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       v_fluxo_caixa: {
@@ -1234,8 +1325,241 @@ export interface Database {
         }
         Relationships: []
       }
+      agendamento_lembretes: {
+        Row: {
+          id: string
+          clinica_id: string
+          agendamento_id: string
+          canal: string
+          data_consulta_alvo: string
+          hora_consulta_alvo: string
+          status: string
+          tentativas: number
+          resend_id: string | null
+          erro_codigo: string | null
+          erro_mensagem: string | null
+          processado_em: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          clinica_id: string
+          agendamento_id: string
+          canal: string
+          data_consulta_alvo: string
+          hora_consulta_alvo: string
+          status: string
+          tentativas?: number
+          resend_id?: string | null
+          erro_codigo?: string | null
+          erro_mensagem?: string | null
+          processado_em?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          clinica_id?: string
+          agendamento_id?: string
+          canal?: string
+          data_consulta_alvo?: string
+          hora_consulta_alvo?: string
+          status?: string
+          tentativas?: number
+          resend_id?: string | null
+          erro_codigo?: string | null
+          erro_mensagem?: string | null
+          processado_em?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      odontograma_registros: {
+        Row: {
+          id: string
+          paciente_id: string
+          clinica_id: string
+          dentista_id: string | null
+          tipo: string
+          status_map: Json
+          observacao: string | null
+          atualizado_em: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          paciente_id: string
+          clinica_id: string
+          dentista_id?: string | null
+          tipo?: string
+          status_map?: Json
+          observacao?: string | null
+          atualizado_em?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          paciente_id?: string
+          clinica_id?: string
+          dentista_id?: string | null
+          tipo?: string
+          status_map?: Json
+          observacao?: string | null
+          atualizado_em?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      profissionais_bloqueios: {
+        Row: {
+          id: string
+          clinica_id: string
+          profissional_id: string
+          tipo: string
+          data_inicio: string
+          data_fim: string
+          hora_inicio: string | null
+          hora_fim: string | null
+          motivo: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          clinica_id: string
+          profissional_id: string
+          tipo: string
+          data_inicio: string
+          data_fim: string
+          hora_inicio?: string | null
+          hora_fim?: string | null
+          motivo?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          clinica_id?: string
+          profissional_id?: string
+          tipo?: string
+          data_inicio?: string
+          data_fim?: string
+          hora_inicio?: string | null
+          hora_fim?: string | null
+          motivo?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profissionais_disponibilidade: {
+        Row: {
+          id: string
+          clinica_id: string
+          profissional_id: string
+          dia_semana: number
+          ativo: boolean
+          hora_inicio: string
+          hora_fim: string
+          almoco_inicio: string | null
+          almoco_fim: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          clinica_id: string
+          profissional_id: string
+          dia_semana: number
+          ativo?: boolean
+          hora_inicio: string
+          hora_fim: string
+          almoco_inicio?: string | null
+          almoco_fim?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          clinica_id?: string
+          profissional_id?: string
+          dia_semana?: number
+          ativo?: boolean
+          hora_inicio?: string
+          hora_fim?: string
+          almoco_inicio?: string | null
+          almoco_fim?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      prontuarios_anexos: {
+        Row: {
+          id: string
+          clinica_id: string
+          paciente_id: string
+          prontuario_id: string
+          nome_original: string
+          storage_path: string
+          categoria: string
+          mime_type: string
+          tamanho_bytes: number
+          descricao: string | null
+          uploaded_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          clinica_id: string
+          paciente_id: string
+          prontuario_id: string
+          nome_original: string
+          storage_path: string
+          categoria: string
+          mime_type: string
+          tamanho_bytes: number
+          descricao?: string | null
+          uploaded_by: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          clinica_id?: string
+          paciente_id?: string
+          prontuario_id?: string
+          nome_original?: string
+          storage_path?: string
+          categoria?: string
+          mime_type?: string
+          tamanho_bytes?: number
+          descricao?: string | null
+          uploaded_by?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      claim_agendamento_lembrete: {
+        Args: {
+          p_clinica_id: string
+          p_agendamento_id: string
+          p_canal: string
+          p_data_consulta_alvo: string
+          p_hora_consulta_alvo: string
+          p_max_attempts: number
+          p_stale_before: string
+          p_idempotency_cutoff: string
+          p_now: string
+        }
+        Returns: {
+          claimed: boolean
+          tentativas: number
+        }[]
+      }
       get_my_clinica_id: {
         Args: Record<string, never>
         Returns: string

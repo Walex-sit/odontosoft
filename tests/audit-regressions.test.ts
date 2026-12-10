@@ -71,7 +71,7 @@ describe('Auditoria — Regressões RBAC, Planos e BottomNav', () => {
   describe('BottomNav — visibilidade por perfil e contexto', () => {
     it('super_admin fora do contexto de clínica vê navegação global', () => {
       mockUseAuth.mockReturnValue({ profile: { role: 'super_admin' } });
-      mockUseClinica.mockReturnValue({ isSuperAdminContext: true });
+      mockUseClinica.mockReturnValue({ isSuperAdminContext: false });
       mockUsePathname.mockReturnValue('/admin');
 
       const html = renderToStaticMarkup(React.createElement(BottomNav));
@@ -85,7 +85,7 @@ describe('Auditoria — Regressões RBAC, Planos e BottomNav', () => {
 
     it('super_admin dentro de uma clínica selecionada vê Dashboard, Agenda, Pacientes, Finanças e Global', () => {
       mockUseAuth.mockReturnValue({ profile: { role: 'super_admin' } });
-      mockUseClinica.mockReturnValue({ isSuperAdminContext: false });
+      mockUseClinica.mockReturnValue({ isSuperAdminContext: true });
 
       const html = renderToStaticMarkup(React.createElement(BottomNav));
 
