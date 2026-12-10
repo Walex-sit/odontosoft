@@ -580,3 +580,22 @@ main {
 .animate-route-fade {
   animation: routeFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* ─── Adaptação para Celular em Orientação Horizontal (Landscape curto) ── */
+@media (orientation: landscape) and (max-height: 520px) {
+  .mobile-landscape-header {
+    height: 3.25rem;
+  }
+
+  .mobile-landscape-unstick {
+    position: static;
+  }
+
+  .mobile-landscape-hide-bottomnav {
+    display: none;
+  }
+
+  .mobile-landscape-main-pb {
+    padding-bottom: 0;
+  }
+}

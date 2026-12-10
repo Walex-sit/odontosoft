@@ -73,7 +73,7 @@ export default function Odontograma() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h3 className="text-lg font-bold text-[var(--text-primary)]">Odontograma</h3>
         <div className="flex items-center bg-[var(--bg-base)] p-1 rounded-xl">
           <button
@@ -91,30 +91,32 @@ export default function Odontograma() {
         </div>
       </div>
 
-      <div className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] p-6 rounded-2xl border border-[var(--border)]  shadow-[inset_0_2px_10px_rgba(0,0,0,0.02)] flex flex-col gap-8 items-center overflow-x-auto">
-        {/* Superior */}
-        <div className="flex items-center gap-2">
-          {dentes.superior.map(num => (
-            <DenteVisual key={num} numero={num} status={statusMap[num] || 'saudavel'} onClick={handleDenteClick} />
-          ))}
-        </div>
-        
-        {/* Divisória */}
-        <div className="w-full max-w-2xl h-px bg-[var(--border)] relative flex justify-center">
-          <span className="absolute -top-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] px-2 text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">Direita | Esquerda</span>
-        </div>
+      <div className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] p-4 sm:p-6 rounded-2xl border border-[var(--border)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.02)] overflow-x-auto">
+        <div className="w-max min-w-full flex flex-col gap-8 items-center mx-auto">
+          {/* Superior */}
+          <div className="flex items-center gap-2">
+            {dentes.superior.map(num => (
+              <DenteVisual key={num} numero={num} status={statusMap[num] || 'saudavel'} onClick={handleDenteClick} />
+            ))}
+          </div>
+          
+          {/* Divisória */}
+          <div className="w-full max-w-2xl h-px bg-[var(--border)] relative flex justify-center">
+            <span className="absolute -top-3 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] px-2 text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase whitespace-nowrap">Direita | Esquerda</span>
+          </div>
 
-        {/* Inferior */}
-        <div className="flex items-center gap-2">
-          {dentes.inferior.map(num => (
-            <DenteVisual key={num} numero={num} status={statusMap[num] || 'saudavel'} onClick={handleDenteClick} />
-          ))}
+          {/* Inferior */}
+          <div className="flex items-center gap-2">
+            {dentes.inferior.map(num => (
+              <DenteVisual key={num} numero={num} status={statusMap[num] || 'saudavel'} onClick={handleDenteClick} />
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Ferramentas de Status */}
       {selectedDente && (
-        <div className="p-4 bg-[var(--bg-surface)] border border-[var(--primary)]/40 rounded-xl shadow-sm animate-in fade-in slide-in-from-bottom-2 flex items-center justify-between gap-4">
+        <div className="p-4 bg-[var(--bg-surface)] border border-[var(--primary)]/40 rounded-xl shadow-sm animate-in fade-in slide-in-from-bottom-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="font-semibold text-[var(--text-primary)] text-sm">Alterar status do dente <span className="text-[var(--primary)]">{selectedDente}</span>:</p>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => changeStatus('saudavel')} className="px-3 py-1.5 bg-[var(--bg-base)] hover:bg-[var(--border)] text-[var(--text-secondary)] text-xs font-bold rounded-lg transition-colors">Saudável</button>

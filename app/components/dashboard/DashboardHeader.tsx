@@ -87,7 +87,7 @@ export function DashboardHeader({
             <span className="capitalize">{dateLabel}</span>
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 truncate">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 break-words">
             {greeting}, {operadorNome}
           </h1>
 
@@ -105,7 +105,7 @@ export function DashboardHeader({
           <div
             role="group"
             aria-label="Selecionar período do dashboard"
-            className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-1"
+            className="flex flex-wrap sm:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-1 gap-0.5 w-full sm:w-auto"
           >
             {PERIOD_OPTIONS.map((opt) => {
               const active = opt.key === period;
@@ -115,7 +115,7 @@ export function DashboardHeader({
                   type="button"
                   onClick={() => onPeriodChange(opt.key)}
                   aria-pressed={active}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`flex-1 sm:flex-initial min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
                       ? 'bg-teal-700 text-white dark:bg-teal-600'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'

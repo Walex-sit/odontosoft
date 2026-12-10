@@ -37,6 +37,8 @@ import {
   TrendingUp,
   UserCog,
   Stethoscope,
+  Menu,
+  X,
 } from 'lucide-react'
 import { ROUTE_PERMISSIONS } from '../lib/rbac-client'
 import { useTheme } from 'next-themes'
@@ -450,10 +452,111 @@ export default function Topbar() {
   // ─────────────────────────────────────────────────────────────────────────────
 
   return (
-    <header className="relative h-16 w-full flex items-center justify-between gap-2 px-3 sm:px-5 xl:px-8 z-50 overflow-visible bg-[var(--bg-surface)] border-b border-[var(--border)] shrink-0 transition-colors duration-200">
+    <header className="relative h-16 w-full flex items-center justify-between mobile-landscape-header gap-2 px-3 sm:px-5 xl:px-8 z-50 overflow-visible bg-[var(--bg-surface)] border-b border-[var(--border)] shrink-0 transition-colors duration-200">
       
-      {/* ── Lado esquerdo: Logo + Nav ── */}
-      <div className="flex items-center gap-2 lg:gap-4 xl:gap-6 min-w-0 flex-1">
+      {/* ── Lado esquerdo: Menu Móvel/Tablet + Logo + Nav ── */}
+      <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-4 xl:gap-6 min-w-0 flex-1">
+        {/* Botão de navegação completa para celular (vertical/horizontal) e tablet (< lg) */}
+        <div className="relative lg:hidden shrink-0" ref={moreNavRef}>
+          <button
+            type="button"
+            onClick={() => {
+              setIsMoreNavOpen((prev) => !prev)
+              setIsToolsOpen(false)
+              setIsUserMenuOpen(false)
+            }}
+            className={`flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl border transition-all active:scale-95 ${
+              isMoreNavOpen
+                ? 'bg-[var(--primary-subtle)] border-[var(--primary)]/40 text-[var(--primary)]'
+                : 'bg-[var(--bg-base)] border-[var(--border)] text-[var(--text-primary)] hover:border-[var(--border-medium)]'
+            }`}
+            aria-expanded={isMoreNavOpen}
+            aria-haspopup="true"
+            aria-label="Abrir menu de módulos"
+          >
+            {isMoreNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+
+          {isMoreNavOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-40 bg-black/25"
+                aria-hidden="true"
+                onClick={() => setIsMoreNavOpen(false)}
+              />
+              <div
+                role="menu"
+                className="fixed left-2 right-2 top-[4.25rem] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[var(--bg-surface)] rounded-3xl shadow-lg border border-[var(--border)] p-3 z-[70] animate-in fade-in-50 zoom-in-95 duration-150 sm:max-w-lg"
+              >
+                {isSuper && !isSuperAdminContext ? (
+                  <div className="space-y-1">
+                    <p className="px-3 pt-1 pb-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                      Painel Global
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                      {GLOBAL_ADMIN_LINKS.map((link) => {
+                        const isBaseMatch = link.path === '/admin'
+                          ? pathname === '/admin'
+                          : pathname === link.path || pathname.startsWith(link.path + '/')
+                        return (
+                          <Link
+                            key={link.path}
+                            href={link.path}
+                            prefetch={true}
+                            onClick={() => setIsMoreNavOpen(false)}
+                            className={`flex items-center min-h-[44px] px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                              isBaseMatch
+                                ? 'bg-[var(--primary-subtle)] text-[var(--primary)] font-bold'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)]'
+                            }`}
+                          >
+                            {link.name}
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 divide-y divide-[var(--border)]">
+                    {renderedCategories.map((cat, idx) => (
+                      <div key={cat.id} className={idx > 0 ? 'pt-3' : ''}>
+                        <p className="px-3 pb-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                          {cat.label}
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                          {cat.items.map((item) => {
+                            const Icon = item.icon
+                            const isItemActive =
+                              pathname === item.path ||
+                              pathname.startsWith(item.path + '/') ||
+                              pathname.startsWith('/dashboard' + item.path)
+                            return (
+                              <Link
+                                key={item.path}
+                                href={item.path}
+                                prefetch={true}
+                                onClick={() => setIsMoreNavOpen(false)}
+                                className={`flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                                  isItemActive
+                                    ? 'bg-[var(--primary-subtle)] text-[var(--primary)] font-bold'
+                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-base)]'
+                                }`}
+                              >
+                                <Icon className="h-4 w-4 shrink-0" />
+                                <span className="truncate">{item.name}</span>
+                              </Link>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
         <Link 
           href={isSuper && !isSuperAdminContext ? '/admin' : '/overview'} 
           prefetch={true} 
@@ -473,21 +576,21 @@ export default function Topbar() {
           )}
           <div className="hidden sm:flex items-center gap-2 min-w-0">
             <h1 
-              className="text-base lg:text-lg xl:text-xl font-black text-[var(--text-primary)] tracking-tight truncate max-w-[110px] lg:max-w-[160px] xl:max-w-[240px]" 
+              className="text-base lg:text-lg xl:text-xl font-black text-[var(--text-primary)] tracking-tight truncate max-w-[150px] md:max-w-[200px] lg:max-w-[160px] xl:max-w-[240px]" 
               title={isSuper && !isSuperAdminContext ? 'OdontoSoft Global' : (clinica?.nome_exibido?.trim() || clinica?.nome?.trim() || 'OdontoSoft')}
             >
               {isSuper && !isSuperAdminContext ? 'OdontoSoft' : (clinica?.nome_exibido?.trim() || clinica?.nome?.trim() || 'OdontoSoft')}
             </h1>
             {isSuper && !isSuperAdminContext && (
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 shrink-0 whitespace-nowrap">
+              <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-[var(--primary-subtle)] text-[var(--primary)] border border-[var(--primary)]/30 shrink-0 whitespace-nowrap">
                 Painel Global
               </span>
             )}
           </div>
         </Link>
 
-        {/* Nav principal — 4 categorias com menus suspensos ou painel global */}
-        <nav className="hidden md:flex items-center gap-1 bg-[var(--bg-base)] p-1 rounded-2xl border border-[var(--border)] min-w-0" ref={moreNavRef}>
+        {/* Nav principal — 4 categorias com menus suspensos ou painel global (desktop >= lg) */}
+        <nav className="hidden lg:flex items-center gap-1 bg-[var(--bg-base)] p-1 rounded-2xl border border-[var(--border)] min-w-0">
           {isSuper && !isSuperAdminContext ? (
             GLOBAL_ADMIN_LINKS.map((link) => {
               const isBaseMatch = link.path === '/admin'
@@ -833,7 +936,7 @@ export default function Topbar() {
           {/* Dropdown / Popover Centralizado */}
           {isUserMenuOpen && (
             <div 
-              className="absolute right-0 top-full mt-2 w-72 bg-[var(--bg-surface)] rounded-3xl shadow-md border border-[var(--border)]/80  py-2.5 z-50 animate-in fade-in-50 zoom-in-95 duration-150 origin-top-right divide-y divide-[var(--border)]"
+              className="absolute right-0 top-full mt-2 w-[min(18rem,calc(100vw-1rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[var(--bg-surface)] rounded-3xl shadow-md border border-[var(--border)]/80  py-2.5 z-50 animate-in fade-in-50 zoom-in-95 duration-150 origin-top-right divide-y divide-[var(--border)]"
               role="menu"
             >
               {/* Header do Menu com identificação completa */}

@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import {
   Save, RefreshCw, Loader2, CheckCircle2,
-  ChevronDown, ChevronUp, Info,
+  ChevronDown, ChevronUp, Info, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -206,6 +206,13 @@ export default function OdontogramaInterativo({ pacienteId }: OdontogramaInterat
 
   const [isPending, startTransition] = useTransition()
   const panelRef = useRef<HTMLDivElement>(null)
+  const archScrollRef = useRef<HTMLDivElement>(null)
+
+  function scrollArch(direction: 'left' | 'right') {
+    const el = archScrollRef.current
+    if (!el) return
+    el.scrollBy({ left: direction === 'left' ? -180 : 180, behavior: 'smooth' })
+  }
 
   // ── Carregar dados ─────────────────────────────────────────────────────────
 
@@ -320,58 +327,84 @@ export default function OdontogramaInterativo({ pacienteId }: OdontogramaInterat
       </div>
 
       {/* ── Arcadas ────────────────────────────────────────────────────────── */}
-      <div className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] rounded-2xl border border-[var(--border)]  p-5 flex flex-col gap-6 items-center overflow-x-auto">
-
-        {/* Label superior */}
-        <div className="w-full flex justify-between text-xs font-bold tracking-widest uppercase text-[var(--text-muted)] px-1">
-          <span>Direita (D)</span>
-          <span className="text-[var(--border-medium)]">Arcada Superior</span>
-          <span>Esquerda (E)</span>
-        </div>
-
-        {/* Superior */}
-        <div className="flex items-end gap-1.5">
-          {loading
-            ? arcada.superior.map(n => <DenteSkeleton key={n} />)
-            : arcada.superior.map(n => (
-                <DenteVisual
-                  key={n}
-                  numero={n}
-                  status={statusMap[String(n)] ?? 'saudavel'}
-                  isSelected={selectedDente === n}
-                  onClick={handleDenteClick}
-                />
-              ))}
-        </div>
-
-        {/* Linha mediana */}
-        <div className="relative w-full max-w-3xl">
-          <div className="w-full h-px bg-[var(--border)] dark:bg-[var(--border)]" />
-          <span className="absolute left-1/2 -translate-x-1/2 -top-2.5 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] px-3 text-xs font-bold tracking-widest text-[var(--text-muted)] uppercase">
-            Plano Oclusal
+      <div className="bg-[var(--bg-base)] dark:bg-[var(--bg-base)] rounded-2xl border border-[var(--border)] p-3 sm:p-5 flex flex-col gap-3">
+        {/* Controles de navegação horizontal para telas menores */}
+        <div className="flex items-center justify-between gap-2 md:hidden">
+          <button
+            type="button"
+            onClick={() => scrollArch('left')}
+            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95"
+            aria-label="Rolar odontograma para a esquerda"
+          >
+            <ChevronLeft className="h-4 w-4" /> Direita (D)
+          </button>
+          <span className="text-[11px] font-semibold text-[var(--text-muted)] text-center">
+            Deslize para ver toda a arcada
           </span>
+          <button
+            type="button"
+            onClick={() => scrollArch('right')}
+            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95"
+            aria-label="Rolar odontograma para a direita"
+          >
+            Esquerda (E) <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
 
-        {/* Inferior */}
-        <div className="flex items-start gap-1.5">
-          {loading
-            ? arcada.inferior.map(n => <DenteSkeleton key={n} />)
-            : arcada.inferior.map(n => (
-                <DenteVisual
-                  key={n}
-                  numero={n}
-                  status={statusMap[String(n)] ?? 'saudavel'}
-                  isSelected={selectedDente === n}
-                  onClick={handleDenteClick}
-                />
-              ))}
-        </div>
+        <div ref={archScrollRef} className="w-full overflow-x-auto pb-1">
+          <div className="w-max min-w-full flex flex-col gap-6 items-center mx-auto">
+            {/* Label superior */}
+            <div className="w-full flex justify-between text-xs font-bold tracking-widest uppercase text-[var(--text-muted)] px-1">
+              <span>Direita (D)</span>
+              <span className="text-[var(--border-medium)]">Arcada Superior</span>
+              <span>Esquerda (E)</span>
+            </div>
 
-        {/* Label inferior */}
-        <div className="w-full flex justify-between text-xs font-bold tracking-widest uppercase text-[var(--text-muted)] px-1">
-          <span>Direita (D)</span>
-          <span className="text-[var(--border-medium)]">Arcada Inferior</span>
-          <span>Esquerda (E)</span>
+            {/* Superior */}
+            <div className="flex items-end gap-1.5">
+              {loading
+                ? arcada.superior.map(n => <DenteSkeleton key={n} />)
+                : arcada.superior.map(n => (
+                    <DenteVisual
+                      key={n}
+                      numero={n}
+                      status={statusMap[String(n)] ?? 'saudavel'}
+                      isSelected={selectedDente === n}
+                      onClick={handleDenteClick}
+                    />
+                  ))}
+            </div>
+
+            {/* Linha mediana */}
+            <div className="relative w-full max-w-3xl">
+              <div className="w-full h-px bg-[var(--border)] dark:bg-[var(--border)]" />
+              <span className="absolute left-1/2 -translate-x-1/2 -top-2.5 bg-[var(--bg-base)] dark:bg-[var(--bg-base)] px-3 text-xs font-bold tracking-widest text-[var(--text-muted)] uppercase whitespace-nowrap">
+                Plano Oclusal
+              </span>
+            </div>
+
+            {/* Inferior */}
+            <div className="flex items-start gap-1.5">
+              {loading
+                ? arcada.inferior.map(n => <DenteSkeleton key={n} />)
+                : arcada.inferior.map(n => (
+                    <DenteVisual
+                      key={n}
+                      numero={n}
+                      status={statusMap[String(n)] ?? 'saudavel'}
+                      isSelected={selectedDente === n}
+                      onClick={handleDenteClick}
+                    />
+                  ))}
+            </div>
+
+            {/* Label inferior */}
+            <div className="w-full flex justify-between text-xs font-bold tracking-widest uppercase text-[var(--text-muted)] px-1">
+              <span>Direita (D)</span>
+              <span className="text-[var(--border-medium)]">Arcada Inferior</span>
+              <span>Esquerda (E)</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -382,7 +415,7 @@ export default function OdontogramaInterativo({ pacienteId }: OdontogramaInterat
           className="p-4 bg-[var(--bg-surface)] border border-[var(--primary)]/40  rounded-2xl shadow-lg
                      animate-in fade-in slide-in-from-bottom-2 duration-200"
         >
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
             <p className="font-bold text-[var(--text-primary)] text-sm">
               Dente{' '}
               <span className="text-[var(--primary)] font-extrabold text-base">

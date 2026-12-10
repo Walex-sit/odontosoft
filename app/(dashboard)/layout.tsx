@@ -33,7 +33,7 @@ export default function DashboardLayout({
           {/* Feedback tátil imediato em navegação */}
           <NavigationProgress />
 
-          <main className="flex flex-1 flex-col overflow-x-clip relative z-10 w-full h-full pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+          <main className="flex flex-1 flex-col overflow-x-clip relative z-10 w-full h-full pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0 mobile-landscape-main-pb">
             <RouteGuard>
               <ContentTransition>
                 {children}

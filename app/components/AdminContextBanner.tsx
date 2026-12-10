@@ -36,7 +36,7 @@ export function AdminContextBanner() {
     <div
       role="region"
       aria-label="Contexto Administrativo de Clínica"
-      className="w-full bg-[var(--super-bg)] text-[var(--super-text)] border-b border-[var(--super-border)] sticky top-0 z-40 transition-all"
+      className="w-full bg-[var(--super-bg)] text-[var(--super-text)] border-b border-[var(--super-border)] sticky top-0 z-40 mobile-landscape-unstick transition-all"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2 text-xs">
         {/* Identificação da Clínica */}
@@ -45,12 +45,12 @@ export function AdminContextBanner() {
             <Building2 className="h-3.5 w-3.5" />
           </div>
           <span className="font-extrabold uppercase tracking-wider text-[11px] bg-black/25 px-2 py-0.5 rounded text-[var(--super-text)] border border-[var(--super-text)]/30 shrink-0 whitespace-nowrap">
-            Super Admin<span className="hidden sm:inline"> • Contexto de Clínica</span>
+            Super Admin<span className="hidden md:inline"> • Contexto de Clínica</span>
           </span>
-          <span className="hidden sm:inline font-bold text-white truncate sm:max-w-xs text-xs sm:text-sm" title={clinica.nome}>
+          <span className="font-bold text-white truncate max-w-[120px] sm:max-w-xs text-xs sm:text-sm" title={clinica.nome}>
             {clinica.nome || 'Clínica Selecionada'}
           </span>
-          <span className="hidden sm:inline text-[11px] text-[var(--super-text)]/85 font-mono truncate">
+          <span className="hidden lg:inline text-[11px] text-[var(--super-text)]/85 font-mono truncate">
             ID: {clinica.id}
           </span>
         </div>
