@@ -103,6 +103,14 @@ export async function setCommission(data: {
   dentista_id: string
   porcentagem: number
 }): Promise<{ success: boolean; error?: string }> {
+  if (!data.procedimento_id?.trim() || !data.dentista_id?.trim()) {
+    return { success: false, error: 'Procedimento e dentista são obrigatórios.' }
+  }
+
+  if (!Number.isFinite(data.porcentagem) || data.porcentagem < 0 || data.porcentagem > 100) {
+    return { success: false, error: 'A porcentagem deve ser um número entre 0 e 100.' }
+  }
+
   let ctx: Awaited<ReturnType<typeof requireActiveClinic>>
   try { ctx = await requireActiveClinic() } catch (guardErr: any) { return { success: false, error: guardErr.message } }
   const supabase = ctx.supabase
@@ -111,6 +119,7 @@ export async function setCommission(data: {
     .from('comissoes')
     .upsert(
       {
+        clinica_id: ctx.clinica.id,
         procedimento_id: data.procedimento_id,
         dentista_id: data.dentista_id,
         porcentagem: data.porcentagem,
